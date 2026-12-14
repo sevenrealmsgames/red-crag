@@ -1,0 +1,33 @@
+{
+ "name": "Drums of the Red Crag",
+ "short_name": "Red Crag",
+ "description": "A warlord’s tale of drums and bronze, by Seven Realms Games.",
+ "start_url": "./Drums%20of%20the%20Red%20Crag.html",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#2b130b",
+ "theme_color": "#2b130b",
+ "categories": [
+  "games",
+  "entertainment"
+ ],
+ "icons": [
+  {
+   "src": "icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
