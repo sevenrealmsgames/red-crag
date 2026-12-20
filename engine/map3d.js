@@ -327,8 +327,11 @@ M3.propIds=()=>Object.keys(propObjs);
 M3.foeKinds=()=>Object.keys(foeObjs);
 
 const _pv=new T.Vector3();
-function pinOverlay(){const far=Math.min(scene.fog.far*0.8,260*zoom);for(const o of overlayItems){_pv.copy(o.p).project(cam);const d=o.p.distanceTo(cam.position);
- const vis=_pv.z<1&&d<far&&Math.abs(_pv.x)<1.15&&_pv.y<1.1&&_pv.y>-1.2;if(vis!==o.shown){o.el.style.display=vis?'':'none';o.shown=vis}if(!vis)continue;
+let edgeR=0,edgeN=0;   // how much of the right-hand edge the round buttons cover
+function pinOverlay(){const far=Math.min(scene.fog.far*0.8,260*zoom);if(!edgeR||++edgeN>60){edgeN=0;const b=opts.view.parentElement&&opts.view.parentElement.querySelector('.vzoom'),r=b&&b.getBoundingClientRect();edgeR=r&&r.width?Math.max(1,W-(r.left-opts.view.getBoundingClientRect().left)+8):1}
+ for(const o of overlayItems){_pv.copy(o.p).project(cam);const d=o.p.distanceTo(cam.position);
+ if(o.hw==null&&o.el.firstElementChild)o.hw=o.el.firstElementChild.offsetWidth/2||null;   // half the sign's width, measured once it is on screen
+ const vis=_pv.z<1&&d<far&&Math.abs(_pv.x)<1.15&&_pv.y<1.1&&_pv.y>-1.2&&(_pv.x+1)/2*W+(o.hw||0)*clamp(110/d,0.55,1.15)<W-edgeR;if(vis!==o.shown){o.el.style.display=vis?'':'none';o.shown=vis}if(!vis)continue;
  const x=(_pv.x+1)/2*W,y=(1-_pv.y)/2*H,k=clamp(110/d,0.55,1.15);o.el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`;
  const z=10000-Math.round(d*10);if(z!==o.z){o.el.style.zIndex=z;o.z=z}}}
 

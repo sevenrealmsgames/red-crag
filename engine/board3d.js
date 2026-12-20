@@ -85,17 +85,25 @@ function glowTex(kind){return canvasTex(128,128,(x,w)=>{if(kind=='star'){const g
  else{const g=x.createRadialGradient(w/2,w/2,0,w/2,w/2,w/2);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.35,'rgba(255,255,255,.45)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,w,w)}})}
 function additive(map,color=0xffffff){return new T.MeshBasicMaterial({map,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})}
 
-function buildModels(){const M=TH.materials(KIT);
- const gems=TH.gems(KIT,M);gems.forEach((g,i)=>{models['g'+i]=g;inst['g'+i]=im(g,96)});
- // the hint's shine: a soft diagonal band of light that slides over the charm's own surface (not across the square)
- const swept=new Set();gems.forEach((g,i)=>{const a=new T.InstancedBufferAttribute(new Float32Array(96),1);a.setUsage(T.DynamicDrawUsage);inst['g'+i].geometry.setAttribute('aSweep',a);g.mats.forEach(m=>swept.add(m))});
- swept.forEach(m=>{const prev=m.onBeforeCompile,pk=m.customProgramCacheKey;
+/* ---------- the charms: a theme may have several sets (TH.sets), and one is on the board at a time ---------- */
+const sets=[],setIm=[],swept=new Set();let setOn=-1;
+// the hint's shine: a soft diagonal band of light that slides over the charm's own surface (not across the square)
+function shiny(m){if(swept.has(m))return;swept.add(m);const prev=m.onBeforeCompile,pk=m.customProgramCacheKey;
   m.onBeforeCompile=(sh,r)=>{if(prev)prev.call(m,sh,r);
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aSweep;varying float vSw;varying float vSwOn;')
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvSwOn=aSweep;vSw=(position.x+position.y)*0.7071-(aSweep-2.0);');
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vSw;varying float vSwOn;')
     .replace('#include <opaque_fragment>','if(vSwOn>0.5){float bnd=exp(-pow(vSw/0.075,2.0));outgoingLight+=vec3(1.0,0.95,0.8)*bnd*'+(TH.hintShine||0.4).toFixed(2)+';}\n#include <opaque_fragment>')};
-  m.customProgramCacheKey=()=>(pk?pk.call(m):'')+'|sweep';m.needsUpdate=true});
+  m.customProgramCacheKey=()=>(pk?pk.call(m):'')+'|sweep';m.needsUpdate=true}
+// puts set n on the board. Each set is made the first time it is needed
+B3.charms=function(n){if(!n||!TH.sets||!TH.sets[n])n=0;if(!sets[0]||n===setOn)return;
+ if(!sets[n])sets[n]=TH.sets[n](KIT,sets[0]);
+ if(!setIm[n])setIm[n]=sets[n].map(g=>{const m=im(g,96);if(!g.geo.attributes.aSweep){const a=new T.InstancedBufferAttribute(new Float32Array(96),1);a.setUsage(T.DynamicDrawUsage);g.geo.setAttribute('aSweep',a)}g.mats.forEach(shiny);return m});
+ if(setIm[setOn])setIm[setOn].forEach(m=>boardG.remove(m));setOn=n;
+ setIm[n].forEach((m,i)=>{models['g'+i]=sets[n][i];inst['g'+i]=m;m.count=0;m.castShadow=m.userData.cs&&tier>0;boardG.add(m)});kick()};
+
+function buildModels(){const M=TH.materials(KIT);
+ sets[0]=TH.gems(KIT,M);B3.charms(0);
  models.orb=TH.orb(KIT,M);inst.orb=im(models.orb,40);
  const ob=TH.obstacles(KIT,M);for(const k in ob){models[k]=ob[k];inst[k]=im(ob[k],72,k!='sand')}
  inst.sand.castShadow=false;

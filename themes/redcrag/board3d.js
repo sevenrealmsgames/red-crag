@@ -79,6 +79,8 @@ materials(k){const T=k.THREE;
   return{tube,group,rod,boulder}},
 
  /* the six charms, one merged model each, in the same order as NAMES */
+ // more sets of charms, in the order blue, yellow, pink, orange, red, green (names: SETS in page/charms.js). The last is for monster battles
+ sets:[null,(k,G)=>Charms3D.set(k,['mug','cheese','ham','carrot','apple','pear']),(k,G)=>Charms3D.set(k,['axe','helm','crystal','torch','banner','feather']),(k,G)=>Charms3D.set(k,['bolt','punch','bite','fireball','swipe','venom'])],
  gems(k,M){const T=k.THREE,P=k.part,{tube,group,rod}=this.tools(k),ball=(r,a=16,b=12)=>new T.SphereGeometry(r,a,b),PI=Math.PI;
   // the war drum, tipped toward the player: a blue shell laced with cord, bronze hoops, a painted skin and two beaters
   const shell=new T.LatheGeometry([[.235,-.21],[.275,-.12],[.295,0],[.3,.12],[.3,.2]].map(a=>new T.Vector2(...a)),32),n=11,lace=[];
