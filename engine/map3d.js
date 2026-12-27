@@ -73,7 +73,7 @@ function pickTier(){const mob=/Android|iPhone|iPad|Mobile/i.test(navigator.userA
 M3.init=function(o){opts=o;KIT=window.Board3D&&window.Board3D.kit;if(!KIT)return false;
  try{R=new T.WebGLRenderer({canvas:o.canvas,antialias:true,powerPreference:'high-performance'})}catch(e){console.warn('3D map off:',e.message);return false}
  const QY=window.Quality3D;tier=QY?QY.tier:pickTier();R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
- R.shadowMap.enabled=tier>0;R.shadowMap.type=T.PCFShadowMap;
+ R.shadowMap.enabled=tier>0;R.shadowMap.type=T.PCFShadowMap;R.shadowMap.autoUpdate=false;R.shadowMap.needsUpdate=true;
  scene=new T.Scene();scene.fog=new T.Fog(0xffffff,100,500);
  cam=new T.PerspectiveCamera(42,1,1,2400);
  hemi=new T.HemisphereLight(0xffffff,0x886644,0.9);scene.add(hemi);
@@ -88,8 +88,8 @@ M3.init=function(o){opts=o;KIT=window.Board3D&&window.Board3D.kit;if(!KIT)return
 
 /* behind another screen (the board): a little softer and fewer pictures a second, so that the game in front has the
    device to itself. o.busy() says when the front is doing something big; the backdrop then holds still on slower devices */
-let back=null,backN=0,backAt=0;
-M3.setBehind=function(o){back=o||null;M3.behind=!!o;W=0;R.shadowMap.autoUpdate=!o;R.shadowMap.needsUpdate=true;resize();kick()};
+let back=null,frameN=0,backAt=0;
+M3.setBehind=function(o){back=o||null;M3.behind=!!o;W=0;R.shadowMap.needsUpdate=true;resize();kick()};
 M3.nudge=()=>{backAt=performance.now()};
 function backWait(now){const moving=now-backAt<900,fps=moving?[24,30,60][tier]:[12,20,30][tier];if(tier<2&&!moving&&back.busy&&back.busy())return true;return now-lastT<1000/fps-5}
 function resize(){W=opts.view.clientWidth;H=opts.view.clientHeight;if(!W||!H)return;R.setPixelRatio((window.Quality3D?Quality3D.dpr():Math.min(devicePixelRatio||1,tier>1?2:tier?1.5:1))*(back?[0.7,0.75,0.85][tier]:1));R.setSize(W,H,false);cam.aspect=W/H;
@@ -267,7 +267,7 @@ M3.setProgress=function(p){unlocked=Math.max(1,Math.min(NL,p.unlocked));best=p.b
 M3.setOverlay=function(items){const root=opts.overlay;root.textContent='';overlayItems=items.map(it=>{const w=document.createElement('div');w.className='jo';w.innerHTML=it.html;root.appendChild(w);
  let p;if(it.at&&it.at.startsWith('foe:')&&foeObjs[it.at.slice(4)])p=foeObjs[it.at.slice(4)].tag;else if(it.at&&it.at.startsWith('prop:')&&propObjs[it.at.slice(5)])p=propObjs[it.at.slice(5)].tag;else if(it.at=='village'){p=M3.villageSpot.clone();if(VC){p.x=riverX(VC.u)-VC.side*riverW(VC.u)*0.55;p.y=riverY(VC.u)}p.y+=it.up||12}else if(it.pos)p=new T.Vector3(...it.pos);else{const q=markerPos(it.level),d=dirAt(it.level)+Math.PI/2;
   p=q.clone();p.x+=Math.sin(d)*(it.side||0);p.z+=Math.cos(d)*(it.side||0);p.y+=it.up!=null?it.up:3.4;if(it.side)p.y=groundH(p.x,-p.z)+(it.up!=null?it.up:2)}
- return{el:w,p,foe:it.at&&it.at.startsWith('foe:')?it.at.slice(4):'',shown:true,z:-1}});kick()};
+ return{el:w,p,foe:it.at&&it.at.startsWith('foe:')?it.at.slice(4):'',shown:true,z:-1,clear:it.clear||0,lvl:it.level!=null&&!it.side&&!it.clear,dx:0,dy:0}});kick()};
 /* ---------- monsters: built by the theme (window.THEME_FOES), they patrol beside the path near their level ---------- */
 // list: [{id, level, side}]; side is how far from the path, + or -
 const foeObjs={};let foeWait=0;
@@ -328,12 +328,31 @@ M3.foeKinds=()=>Object.keys(foeObjs);
 
 const _pv=new T.Vector3();
 let edgeR=0,edgeN=0;   // how much of the right-hand edge the round buttons cover
-function pinOverlay(){const far=Math.min(scene.fog.far*0.8,260*zoom);if(!edgeR||++edgeN>60){edgeN=0;const b=opts.view.parentElement&&opts.view.parentElement.querySelector('.vzoom'),r=b&&b.getBoundingClientRect();edgeR=r&&r.width?Math.max(1,W-(r.left-opts.view.getBoundingClientRect().left)+8):1}
- for(const o of overlayItems){_pv.copy(o.p).project(cam);const d=o.p.distanceTo(cam.position);
+function pinOverlay(){const far=Math.min(scene.fog.far*0.8,260*zoom);if(!edgeR||++edgeN>60){edgeN=0;const b=opts.view.parentElement&&opts.view.parentElement.querySelector('.vzoom'),r=b&&b.getBoundingClientRect();edgeR=r&&r.width?Math.max(1,W-(r.left-opts.view.getBoundingClientRect().left)+8):1;for(const o of overlayItems)if(o.clear)o.w=0}   // names are measured again: they are shorter from afar
+ let any=false;for(const o of overlayItems){_pv.copy(o.p).project(cam);const d=o.p.distanceTo(cam.position);
  if(o.hw==null&&o.el.firstElementChild)o.hw=o.el.firstElementChild.offsetWidth/2||null;   // half the sign's width, measured once it is on screen
- const vis=_pv.z<1&&d<far&&Math.abs(_pv.x)<1.15&&_pv.y<1.1&&_pv.y>-1.2&&(_pv.x+1)/2*W+(o.hw||0)*clamp(110/d,0.55,1.15)<W-edgeR;if(vis!==o.shown){o.el.style.display=vis?'':'none';o.shown=vis}if(!vis)continue;
- const x=(_pv.x+1)/2*W,y=(1-_pv.y)/2*H,k=clamp(110/d,0.55,1.15);o.el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`;
- const z=10000-Math.round(d*10);if(z!==o.z){o.el.style.zIndex=z;o.z=z}}}
+ // a label is hidden once it reaches the buttons; signs that can step aside (clear) do that instead
+ const vis=_pv.z<1&&d<far&&Math.abs(_pv.x)<1.15&&_pv.y<1.1&&_pv.y>-1.2&&(o.clear||(_pv.x+1)/2*W+(o.hw||0)*clamp(110/d,0.55,1.15)<W-edgeR);if(vis!==o.shown){o.el.style.display=vis?'':'none';o.shown=vis}if(!vis)continue;
+ const x=(_pv.x+1)/2*W,y=(1-_pv.y)/2*H,k=clamp(110/d,0.55,1.15);o.sx=x;o.sy=y;o.k=k;
+  if(o.foe&&(k<0.85)!==!!o.far){o.far=!o.far;o.w=null;o.el.classList.toggle('far',o.far)}   // a monster far off: only 'Fight!', its name would be too small to read
+  if(o.clear==='edge'){const z=10000-Math.round(d*10);if(z!==o.z){o.el.style.zIndex=z;o.z=z}}if(o.clear){any=true;continue}o.el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)})`;
+ const z=10000-Math.round(d*10);if(z!==o.z){o.el.style.zIndex=z;o.z=z}}
+ if(any)clearSigns()}
+// labels with clear:'edge' are only pushed back inside the screen (and off the buttons down the right), so none is cut off.
+// signs (items with clear:1) step out of the way, on screen, of the level stones, the companion and the buttons down the right:
+// up first, then sideways. If nowhere is free they fade out. They keep a free spot while it stays free, so they don't jump about
+function boxOf(o){const c=o.el.firstElementChild;if(!c)return null;if(!o.w){o.w=c.offsetWidth;o.h=c.offsetHeight}const w=o.w*o.k,h=o.h*o.k;return[o.sx-w/2,o.sy-h,o.sx+w/2,o.sy]}
+const SIGN_TRIES=[[0,0],[0,-40],[0,-80],[0,-120],[-90,-30],[90,-30],[-150,-60],[150,-60],[0,50],[0,-170],[-90,40],[90,40]];
+function clearSigns(){const busy=[];for(const o of overlayItems)if(o.shown&&o.lvl){const b=boxOf(o);if(b)busy.push(b)}
+ if(token){_pv.copy(token.position).project(cam);if(_pv.z<1){const x=(_pv.x+1)/2*W,y=(1-_pv.y)/2*H;busy.push([x-34,y-60,x+34,y+10])}}
+ const right=W-(edgeR>1?edgeR:84),hit=(a,m)=>busy.some(b=>a[0]<b[2]+m&&a[2]>b[0]-m&&a[1]<b[3]+m&&a[3]>b[1]-m)||a[2]>right||a[0]<4||a[1]<4;
+ for(const o of overlayItems){if(!o.clear||!o.shown)continue;const b=boxOf(o);if(!b)continue;const at=(dx,dy)=>[b[0]+dx,b[1]+dy,b[2]+dx,b[3]+dy];
+  if(o.clear==='edge'){const e=b[2]>right?right-b[2]:b[0]<12?12-b[0]:0;o.el.style.transform=`translate(${(o.sx+e).toFixed(1)}px,${o.sy.toFixed(1)}px) scale(${o.k.toFixed(3)})`;continue}
+  let pick=!hit(at(o.dx,o.dy),2)?[o.dx,o.dy]:null;
+  // pushed in from a screen edge or the buttons, if that is all that is wrong
+  if(!pick){const e=b[2]>right?right-b[2]:b[0]<4?4-b[0]:0;for(const[dx,dy]of SIGN_TRIES)if(!hit(at(dx+e,dy),6)){pick=[dx+e,dy];break}}
+  const show=!!pick;if(pick){o.dx=pick[0];o.dy=pick[1]}if(o.fade!==!show){o.el.style.opacity=show?'':'0';o.fade=!show}
+  o.el.style.transform=`translate(${(o.sx+o.dx).toFixed(1)}px,${(o.sy+o.dy).toFixed(1)}px) scale(${o.k.toFixed(3)})`;if(o.z!==9e3){o.el.style.zIndex=9000;o.z=9e3}}}
 
 /* ---------- camera: follows the path, rises and tilts with it ---------- */
 const SMX=[];{for(let i=0;i<PS.length;i++){let s=0,n=0;for(let j=Math.max(0,i-80);j<Math.min(PS.length,i+80);j+=4){s+=PS[j].x;n++}SMX.push(s/n)}}
@@ -356,7 +375,7 @@ M3.ctx=()=>({T,R,scene,cam,sun,hemi,sky,KIT,tier,timeU,groundH,riverX,riverY,riv
 /* ---------- quality: follow the shared setting (engine/quality3d.js) ---------- */
 function applyTier(n,QY){const f=QY.f(),was=R.shadowMap.enabled;tier=n;
  R.shadowMap.enabled=f.shadows;sun.castShadow=f.shadows;if(f.shadows){sun.shadow.mapSize.set(f.shadowSize,f.shadowSize);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
- R.shadowMap.needsUpdate=true; // behind the board shadows are only drawn when asked; without this, changing level mid-game gave hundreds of drawing errors
+ R.shadowMap.needsUpdate=true; // shadows are only drawn when asked; without this, changing level mid-game gave hundreds of drawing errors
  scene.traverse(o=>{if(o.isMesh&&o.userData.cs!=null)o.castShadow=f.shadows&&o.userData.cs});
  if(was!==f.shadows)scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true)});
  for(const k of TM.small||[])if(instTypes[k])instTypes[k].m.visible=f.grass;
@@ -526,7 +545,9 @@ function kick(){if(!raf&&M3.on)raf=requestAnimationFrame(frame)}
 M3.wake=kick;
 function frame(now){raf=0;if(document.hidden||!opts.active()){lastT=0;if(!document.hidden)setTimeout(kick,300);return}
  if(back&&lastT&&backWait(now)){raf=requestAnimationFrame(frame);return}
- if(back&&++backN%5==0)R.shadowMap.needsUpdate=true;
+ // shadows are almost half the drawing: they are drawn every third picture, every fifth behind the board, and every one while
+ // the companion walks or a boat is carried, since what moves fast must keep its shadow
+ if(++frameN%(back?5:hopping||held?1:3)==0)R.shadowMap.needsUpdate=true;
  if(!W)resize();if(built<want){built++;buildArea(built)}const gap=lastT?now-lastT:0,w0=performance.now(),dt=lastT?Math.min(back?0.1:0.05,gap/1000):0.016;lastT=now;const t=now/1000;timeU.value=t;
  if(M3.override)M3.override(dt,t);else placeCamera();
  if(M3.onFrame)M3.onFrame(dt,t);

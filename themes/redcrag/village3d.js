@@ -26,24 +26,27 @@ const THEME_VILLAGE={
  people:{skin:[0x7a8f48,0x66803e,0x8a9a52,0x5f7448],cloth:[0x8a4a28,0xa83a20,0xb07a44,0x5f4a38,0x3f6a5a,0xc09a5c],
   hair:[0x18100c,0x2a1810,0x3a2018],accent:[0xc8803c,0x9aa0a8,0xb8442a,0xe0b060],kilt:0x7a4c2c,props:{jar:0x8a5a34,basket:0xb08a4e,sack:0xc8a878,tool:0x5a3a22,staff:0x7a4a2a},
   kind(p){p.k=p.kid||p.i%5===1?'goblin':p.i%11===4?'ogre':'orc';
-   if(p.k==='goblin')return p.sc=p.kid?.56:.76,{skin:[0x86b43a,0x9ac244,0x74a034][p.i%3],bone:0xf0e2c4};
-   if(p.k==='ogre')return p.sc=1.42,p.sp*=.7,{skin:[0xc08a5a,0xa87450][p.i%2],bone:0xf0e2c4};
-   return p.sc*=1.06,{bone:0xf0e2c4}},
-  parts(T,{sph,merge}){const at=(g,x,y,z,rx=0,ry=0,rz=0)=>g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(1,1,1))),cone=(r,h,n=6)=>new T.ConeGeometry(r,h,n),two=f=>merge([f(-1),f(1)]);
-   return[['earsLong',two(s=>at(cone(.075,.42),s*.31,1.98,-.02,0,0,s*-1.25)),'skin',null,true,null,p=>p.k==='goblin'],
-    ['earsShort',two(s=>at(cone(.06,.2),s*.2,2.0,-.02,0,0,s*-1.0)),'skin',null,true,null,p=>p.k!=='goblin'],
-    ['nose',at(cone(.045,.26),0,1.9,.26,Math.PI/2),'skin',null,true,null,p=>p.k==='goblin'],
-    ['jaw',merge([sph(.13,1.84,1.15,.75,1,.07)]),'skin',null,true,null,p=>p.k!=='goblin'],
-    ['tusks',two(s=>at(cone(.024,.13,5),s*.075,1.89,.2,.15,0,s*-.15)),'bone',null,true,null,p=>p.k!=='goblin'],
-    ['helmet',merge([new T.SphereGeometry(.2,12,6,0,6.2832,0,1.5).translate(0,1.99,-.02),new T.CylinderGeometry(.205,.205,.04,12).translate(0,1.99,-.02)]),'accent',null,true,null,p=>p.k==='orc'&&p.i%3===0],
-    ['horns',two(s=>at(cone(.04,.24),s*.23,2.13,-.02,0,0,s*-.7)),'bone',null,true,null,p=>p.k==='orc'&&p.i%3===0],
-    ['belly',sph(.29,1.2,1,.95,1,.07),'skin',null,true,null,p=>p.k==='ogre'],
-    ['pads',two(s=>at(new T.SphereGeometry(.13,10,6,0,6.2832,0,1.5),s*.29,1.6,0,0,0,s*-.4)),'accent',null,true,null,p=>p.k==='orc'&&!p.woman]]}},
+   if(p.k==='goblin')return p.sc=p.kid?.56:.76,p.wide=.9,{skin:[0x86b43a,0x9ac244,0x74a034][p.i%3],bone:0xf0e2c4};
+   if(p.k==='ogre')return p.sc=1.3,p.wide=1.32,p.legs=.94,p.sp*=.7,{skin:[0xc08a5a,0xa87450][p.i%2],bone:0xf0e2c4};
+   return p.sc*=1.06,p.wide=1.16,{bone:0xf0e2c4}},
+  // made on the engine's standing body (engine/villagers3d.js): [name, geometry, colour, null, 0, segment, who]
+  parts(T,{sph,merge,limb,two}){const at=(g,x,y,z,rx=0,ry=0,rz=0)=>g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(1,1,1))),cone=(r,h,n=7)=>new T.ConeGeometry(r,h,n);
+   const G=p=>p.k==='goblin';
+   return[['earsLong',two(s=>at(cone(.045,.3),s*.15,1.89,-.01,0,0,s*-1.3)),'skin',null,0,'head',G],
+    ['earsShort',two(s=>at(cone(.034,.13),s*.115,1.89,-.01,0,0,s*-1.05)),'skin',null,0,'head',p=>!G(p)],
+    ['nose',at(cone(.028,.17),0,1.845,.17,Math.PI/2),'skin',null,0,'head',G],
+    ['jaw',sph(.088,1.79,1.25,.8,1,.045),'skin',null,0,'head',p=>!G(p)],
+    ['tusks',two(s=>at(cone(.015,.075,5),s*.052,1.8,.1,-.25,0,s*-.15)),'bone',null,0,'head',p=>!G(p)],
+    ['helmet',merge([new T.SphereGeometry(.13,12,6,0,6.2832,0,1.5).translate(0,1.885,-.01),new T.CylinderGeometry(.138,.138,.03,12).translate(0,1.89,-.01)]),'accent',null,0,'head',p=>p.k==='orc'&&p.i%3===0],
+    ['horns',two(s=>at(cone(.025,.16),s*.13,1.97,-.01,0,0,s*-.75)),'bone',null,0,'head',p=>p.k==='orc'&&p.i%3===0],
+    ['belly',sph(.155,1.15,1.0,.88,.72,.02),'skin',null,0,'torso',p=>p.k==='ogre'],
+    ['pads',two(s=>at(new T.SphereGeometry(.085,10,6,0,6.2832,0,1.5),s*.2,1.56,0,0,0,s*-.45)),'accent',null,0,'torso',p=>p.k==='orc'&&!p.woman]]}},
  // life in the cavern: beds of pale cave crops and mushrooms, a goat pen, oxen at the plough, war boars tethered by the market
  life:{fields:{angles:[-50,-25,0,25,50],r:101,w:17,d:11,soil:0x6a3a24,crops:[0xc8b48a,0x6fb8a0,0xa488c8]},pen:{at:[-6,80],w:16,d:11},
-  animals:{goat:{n:9,col:[0xe0d4c0,0x6a4834,0x30221c,0xa87850],sc:[0.55,0.6,0.62],horns:1.4,ears:1,sp:1.1,home:'pen'},
-   ox:{n:3,col:[0x7a4228,0xa87c58,0x50301e],sc:[1.2,1.1,1.28],horns:2,ears:1,sp:0.9,home:'plough'},
-   donkey:{n:3,col:[0x4a3226,0x5c4030,0x3c2a22],sc:[1.0,0.74,0.95],horns:.7,ears:.8,sp:1.1,home:'market'}},   // boars: the engine's third animal, made low and broad
+  // lifelike goats, oxen and war boars (engine/beasts3d.js)
+  animals:{goat:{n:9,col:[0xe0d4c0,0x6a4834,0x30221c,0xa87850],hair:[0xcfc2ac,0x3a281c,0x1a120e,0x6a4a30],hornCol:0x7a6a54,sc:[1.05,1.05,1.05],plan:'goat',sp:1.1,home:'pen'},
+   ox:{n:3,col:[0x7a4228,0xa87c58,0x50301e],hair:[0x2a1810,0x5a3a22,0x1c100a],sc:[1.08,1.08,1.08],plan:'ox',sp:0.9,home:'plough'},
+   donkey:{n:3,col:[0x4a3226,0x5c4030,0x3c2a22],hair:[0x1c120c,0x2a1a10,0x140c08],pale:0xb08070,hornCol:0xf0e2c4,sc:[1.2,1.2,1.2],plan:'boar',sp:1.1,home:'market'}},
   props:{pot:0x8a5a34,sack:0xc8a878,crate:0x8a5a34,basket:0xb08a4e,wood:0x6f4428}},
  // what people do at each kind of building once it stands: home, store, load (the landing), water, trade, pray
  jobs:{dock:'load',burrow:'home',lodge:'home',camp:'home',torches:'home',school:'home',house:'home',tower:'home',beacon:'home',pits:'store',forge:'store',vault:'store',yard:'store',

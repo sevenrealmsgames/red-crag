@@ -28,7 +28,7 @@ function setup(){if(R)return true;
 
 // show monster `id` inside element `el` (which keeps its picture as a fallback underneath)
 F.mount=function(el,id){if(!el||!TF||!setup())return false;const kit=window.Board3D&&window.Board3D.kit;if(!kit)return false;
- if(id!==curId){if(cur)scene.remove(cur);cur=TF.build(id,kit);cur.traverse(m=>{if(m.isMesh){m.castShadow=true}});scene.add(cur);curId=id;lamps.set(id);F.frame(cam,id,cur)}
+ if(id!==curId){if(cur){scene.remove(cur);cur.traverse(m=>{if(m.geometry)m.geometry.dispose()})}cur=TF.build(id,kit);cur.traverse(m=>{if(m.isMesh){m.castShadow=true}});scene.add(cur);curId=id;lamps.set(id);F.frame(cam,id,cur)}
  const md=(TF.mood||{})[id];el.style.setProperty('--lair',md?md.dark:'transparent');
  hitT=downT=-9;yaw0=((TF.view||{})[id]||{}).yaw??-0.35;cur.rotation.set(0,yaw0,0);cur.position.set(0,0,0);cur.scale.setScalar(1);
  host=el;el.classList.add('has3d');el.appendChild(canvas);size();if(!raf)raf=requestAnimationFrame(frame);return true};

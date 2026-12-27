@@ -1,5 +1,5 @@
 /* Match-three engine: the people of the 3D village.
-   Men, women and children made of jointed parts (drawn as instanced sets, so dozens cost very little), dressed as
+   Men, women and children made of jointed parts (hips, knees and ankles, shoulders, elbows, a turning head) (drawn as instanced sets, so dozens cost very little), dressed as
    the theme says. Each has a job that follows what the player has rebuilt: builders hammer at scaffolding,
    porters carry loads between buildings, water carriers bring jars from the pool or the river, traders call out at
    their stalls, worshippers stand at temples, neighbours chat in the plaza and children run about.
@@ -16,32 +16,55 @@ VG.create=function(o){// o: {root, center, side, TV, ringR, plazaR, shadows, max
  const skin=PP.skin||[0xc98a4a],cloth=PP.cloth||[0xfff8e6],hair=PP.hair||[0x1a1410],accent=PP.accent||[0xe9b949,0x2f6fd6],kiltC=PP.kilt||0xfbf6ea;
  const PROPC=Object.assign({jar:0xb8643a,basket:0xc8a060,sack:0xe8dcc0,tool:0x7a4a1a,staff:0x8a5a2a},PP.props||{});
 
- /* ---------- the body parts ---------- */
+ /* ---------- the body: made standing, each piece where it sits, so a joint turns about its own point ---------- */
+ // a grown-up is about 2 tall, seven and a half heads; children and dwarves change the length of the legs, dwarves the width too
+ const V3=(x,y,z)=>new T.Vector3(x,y,z);
+ const J={waist:V3(0,.97,0),neck:V3(0,1.69,0),hip:[V3(-.1,.97,0),V3(.1,.97,0)],knee:[V3(-.1,.52,.012),V3(.1,.52,.012)],ankle:[V3(-.1,.085,0),V3(.1,.085,0)],
+  shoulder:[V3(-.205,1.555,0),V3(.205,1.555,0)],elbow:[V3(-.215,1.255,-.01),V3(.215,1.255,-.01)],wrist:[V3(-.22,.99,.01),V3(.22,.99,.01)]};
+ const merge=list=>{const gs=list.map(g=>{const q=g.index?g.toNonIndexed():g;if(!q.attributes.normal)q.computeVertexNormals();return q});const out=new T.BufferGeometry();for(const a of['position','normal']){let n=0;gs.forEach(g=>n+=g.attributes[a].array.length);const arr=new Float32Array(n);let k=0;gs.forEach(g=>{arr.set(g.attributes[a].array,k);k+=g.attributes[a].array.length});out.setAttribute(a,new T.BufferAttribute(arr,3))}return out};
  const cyl=(a,b,h,y,n=10)=>{const g=new T.CylinderGeometry(a,b,h,n);g.translate(0,y,0);return g};
- const sph=(r,y,sx=1,sy=1,sz=1,z=0)=>{const g=new T.SphereGeometry(r,12,9);g.scale(sx,sy,sz);g.translate(0,y,z);return g};
- const merge=list=>{const gs=list.map(g=>g.index?g.toNonIndexed():g);const out=new T.BufferGeometry();for(const a of['position','normal']){let n=0;gs.forEach(g=>n+=g.attributes[a].array.length);const arr=new Float32Array(n);let k=0;gs.forEach(g=>{arr.set(g.attributes[a].array,k);k+=g.attributes[a].array.length});out.setAttribute(a,new T.BufferAttribute(arr,3))}return out};
- const leg=()=>{const g=merge([cyl(0.085,0.07,0.8,-0.4,8),(()=>{const f=new T.BoxGeometry(0.13,0.07,0.26);f.translate(0,-0.8,0.06);return f})()]);return g};
- const arm=()=>merge([cyl(0.07,0.06,0.66,-0.33,8),sph(0.07,-0.68)]);
- // [name, geometry, colour source, pivot (for limbs), upper body?]
+ const sph=(r,y,sx=1,sy=1,sz=1,z=0,x=0,a=10,b=7)=>{const g=new T.SphereGeometry(r,a,b);g.scale(sx,sy,sz);g.translate(x,y,z);return g};
+ // a limb or a lock of hair: a tube between two points, r0 at the first, r1 at the second, with round ends
+ const limb=(p,q,r0,r1,n=7,end=0)=>{const A=new T.Vector3(...p),d=new T.Vector3(...q).sub(A),l=d.length(),g=new T.CylinderGeometry(r1,r0,l,n,1);g.translate(0,l/2,0);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));g.translate(A.x,A.y,A.z);
+  return merge([g,sph(r0,p[1],1,1,1,p[2],p[0],n,5)].concat(end?[sph(r1,q[1],1,1,1,q[2],q[0],n,5)]:[]))};   // the far end is rounded off by the next piece (end=1 rounds it here)
+ // the trunk: narrow at the waist, broad across the chest, flatter front to back
+ const trunk=(prof,y0,sx=1,sz=.64,n=16)=>{const g=new T.LatheGeometry(prof.map(([r,y])=>new T.Vector2(r,y)),n);g.scale(sx,1,sz);g.translate(0,y0,0);return g};
+ const two=f=>merge([f(-1,0),f(1,1)]);
+ const side=(f,k)=>f(k?1:-1,k);
+ // [name, geometry, colour, null, unused, segment, who]. Segments: hips, torso (the chest, made broader for dwarves), chest,
+ // head, legL legL2 footL (thigh, shin, foot), armL armL2 (upper arm, forearm and hand), and the same on the right
  const PD=[
-  ['kilt',cyl(0.2,0.34,0.5,0.88,12),'kilt',null,false],
-  ['dress',cyl(0.2,0.42,1.3,0.75,12),'cloth',null,false],
-  ['torso',merge([cyl(0.24,0.19,0.52,1.36,12),sph(0.24,1.6,1,0.45,0.85)]),'torso',null,true],
-  ['neck',cyl(0.07,0.08,0.16,1.72,8),'skin',null,true],
-  ['collar',(()=>{const g=new T.CylinderGeometry(0.27,0.27,0.05,16);g.translate(0,1.64,0);return g})(),'accent',null,true],
-  ['head',merge([sph(0.17,1.93,0.95,1.12,1),sph(0.04,1.92,1,1,1,0.17)]),'skin',null,true],
-  ['hairM',sph(0.185,1.97,1,0.9,1.05,-0.02),'hair',null,true],
-  ['hairW',merge([sph(0.19,1.97,1.02,0.95,1.08,-0.02),cyl(0.15,0.19,0.45,1.75,10).translate(0,0,-0.07)]),'hair',null,true],
-  ['legL',leg(),'skin',[-0.11,0.9,0],false,'legL'],['legR',leg(),'skin',[0.11,0.9,0],false,'legR'],
-  ['armL',arm(),'skin',[-0.3,1.62,0],true,'armL'],['armR',arm(),'skin',[0.3,1.62,0],true,'armR'],
-  ['jar',merge([sph(0.17,2.33,1,1.25,1),cyl(0.07,0.09,0.12,2.55,10)]),'jar',null,true],
-  ['basket',merge([cyl(0.28,0.2,0.2,2.2,14),sph(0.12,2.33,1.6,0.6,1.6)]),'basket',null,true],
-  ['sack',sph(0.24,1.82,1.15,0.75,0.85,-0.05).translate(0.25,0,0),'sack',null,true],
-  ['tool',merge([cyl(0.025,0.025,0.6,-0.55,6),(()=>{const b=new T.BoxGeometry(0.18,0.1,0.1);b.translate(0,-0.86,0);return b})()]),'tool',[0.3,1.62,0],true,'armR']].concat(PP.parts?PP.parts(T,{cyl,sph,merge}):[]);   // a theme can add ears, tusks, helmets
- const mat=new T.MeshStandardMaterial({color:0xffffff,roughness:0.78});
- const M={};const parts=PD.map(([name,geo,col,piv,upper,limb,who])=>{geo.computeVertexNormals&&!geo.attributes.normal&&geo.computeVertexNormals();
-  const m=new T.InstancedMesh(geo,mat,MAX);m.userData.cs=true;m.castShadow=!!o.shadows;m.receiveShadow=true;m.count=0;m.frustumCulled=false;o.root.add(m);
-  const q={name,m,col,piv,upper,limb,who};M[name]=q;return q});
+  ['pelvis',sph(.17,.98,1.08,.72,.78),'legs',null,0,'hips'],
+  ['torso',merge([trunk([[.001,0],[.15,.02],[.152,.12],[.17,.3],[.19,.44],[.2,.54],[.17,.62],[.07,.67],[.001,.69]],.95),sph(.075,1.53,1,1,1,0,-.185),sph(.075,1.53,1,1,1,0,.185)]),'torso',null,0,'torso'],
+  ['neck',cyl(.05,.058,.16,1.7,9),'skin',null,0,'chest'],
+  ['head',merge([sph(.112,1.865,.9,1.1,1),sph(.08,1.795,.84,.78,.95,.03),sph(.021,1.845,.8,1,1.3,.108),sph(.03,1.852,.45,1,.8,0,-.102),sph(.03,1.852,.45,1,.8,0,.102)]),'skin',null,0,'head'],
+  ['eyes',merge([sph(.016,1.868,1,.8,.6,.096,-.038,8,6),sph(.016,1.868,1,.8,.6,.096,.038,8,6)]),'eye',null,0,'head'],
+  ['hairM',merge([sph(.12,1.9,.94,.95,1.04,-.012,0,12,8),sph(.07,1.94,.9,.5,.9,.06)]),'hair',null,0,'head'],
+  ['hairW',merge([sph(.122,1.9,.96,.96,1.06,-.015),limb([0,1.88,-.06],[0,1.64,-.1],.1,.085,10,1)]),'hair',null,0,'head'],
+  ['kilt',cyl(.17,.27,.44,.79,14),'kilt',null,0,'hips'],
+  ['dress',merge([cyl(.155,.3,.9,.53,16),cyl(.15,.16,.08,1.0,16)]),'cloth',null,0,'hips'],
+  ['collar',(()=>{const g=new T.TorusGeometry(.078,.014,5,16);g.rotateX(Math.PI/2);g.translate(0,1.64,.008);return g})(),'accent',null,0,'chest'],
+  ...[0,1].flatMap(k=>{const L=k?'R':'L',x=k?.1:-.1,ax=k?1:-1;return[
+   ['thigh'+L,limb([x,.97,0],[x,.52,.012],.078,.056),'legs',null,0,'leg'+L],['shin'+L,limb([x,.52,.012],[x,.09,0],.054,.038),'legs',null,0,'leg'+L+'2'],
+   ['foot'+L,merge([sph(.055,.05,.78,.6,1.0,.0,x),sph(.05,.035,.8,.5,1.3,.07,x)]),'shoe',null,0,'foot'+L],
+   ['arm'+L,limb([ax*.205,1.555,0],[ax*.215,1.255,-.01],.052,.042),'skin',null,0,'arm'+L],['fore'+L,limb([ax*.215,1.255,-.01],[ax*.22,1.0,.01],.04,.031),'skin',null,0,'arm'+L+'2'],
+   ['hand'+L,merge([sph(.04,.955,.62,1.15,.95,.022,ax*.222),sph(.017,.985,1,1.5,1,.05,ax*.2)]),'skin',null,0,'arm'+L+'2']]}),
+  ['jar',merge([sph(.15,2.14,1,1.2,1),cyl(.06,.075,.1,2.33,10)]),'jar',null,0,'head'],
+  ['basket',merge([cyl(.25,.18,.18,2.07,14),sph(.11,2.19,1.6,.6,1.6)]),'basket',null,0,'head'],
+  ['sack',sph(.22,1.7,1.15,.75,.85,-.04,.2),'sack',null,0,'chest'],
+  ['tool',merge([limb([.22,.96,-.12],[.22,.96,.46],.02,.02,6),(()=>{const b=new T.BoxGeometry(.16,.09,.09);b.translate(.22,.96,.46);return b})()]),'tool',null,0,'armR2']];
+ const extra=PP.parts?PP.parts(T,{cyl,sph,merge,limb,trunk,two,J}):[];   // a theme can add ears, beards, cloaks, helmets; a part with the name of one of these replaces it
+ const ALL=PD.filter(d=>!extra.some(e=>e[0]===d[0])).concat(extra);
+ // a centaur's horse half (THEME_VILLAGE.people.centaur), from engine/beasts3d.js
+ const CH=PP.centaur&&window.Beasts3D?Beasts3D.horse(T,{s:PP.centaur.s||.78,z:PP.centaur.z!=null?PP.centaur.z:-.52,neck:false}):null;
+ if(CH)CH.parts.forEach(q=>ALL.push(['c_'+q.name,q.geo,q.col==='coat'?'horse':q.col==='hair'?'hair':q.col==='hoof'?'hoof':'horse',null,0,'c_'+q.seg,PP.centaur.who]));
+ const mat=new T.MeshStandardMaterial({color:0xffffff,roughness:0.74});
+ const M={};const parts=ALL.map(([name,geo,col,piv,upper,seg,who])=>{if(!geo.attributes.normal)geo.computeVertexNormals();
+  // an older theme part: made at its pivot (piv), following a limb, the upper body or the hips
+  if(piv||(typeof seg!=='string'&&seg!=null)||(upper===true&&!seg)||(upper===false&&!seg&&piv==null&&!/^c_/.test(name))){const lim=typeof seg==='string'?seg:null;
+   if(piv&&lim){const j=lim.startsWith('leg')?J.hip[lim.endsWith('R')?1:0]:J.shoulder[lim.endsWith('R')?1:0];geo=geo.clone();geo.translate(piv[0],piv[1],piv[2]);seg=lim}
+   else{geo.computeBoundingBox();const y=(geo.boundingBox.min.y+geo.boundingBox.max.y)/2;seg=upper?(y>1.74?'head':'chest'):'hips'}}
+  const q={name,geo,col,seg,who};M[name]=q;return q});
  // a soft dark patch under each person, so they sit on the ground even without shadows
  const blobTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(0,0,0,.45)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new T.CanvasTexture(c)})();
  const blobG=new T.PlaneGeometry(1.1,1.1);blobG.rotateX(-Math.PI/2);blobG.translate(0,0.04,0);
@@ -53,11 +76,19 @@ VG.create=function(o){// o: {root, center, side, TV, ringR, plazaR, shadows, max
  const ppl=[];
  for(let i=0;i<MAX;i++){const kid=i%9==8,woman=!kid&&i%2==1;
   const p={i,kid,woman,sc:kid?0.62:0.94+rnd()*0.12,x:(rnd()-0.5)*20,z:(rnd()-0.5)*20,r:rnd()*TAU,sp:kid?3.4:1.7+rnd()*0.8,ph:rnd()*TAU,
-   job:'walk',route:[],wait:rnd()*3,prop:null,pose:'idle',w:0,face:null,home:null};
-  const col={skin:pick(skin),cloth:pick(cloth),hair:pick(hair),accent:pick(accent),kilt:kiltC,jar:PROPC.jar,basket:PROPC.basket,sack:PROPC.sack,tool:PROPC.tool};if(PP.kind)Object.assign(col,PP.kind(p));   // ...and decide who is what
-  col.torso=woman?col.cloth:(rnd()<0.65?col.skin:col.cloth);   // many men bare-chested, some in a tunic
-  parts.forEach(q=>q.m.setColorAt(i,new T.Color(col[q.col]!=null?col[q.col]:0xffffff)));ppl.push(p)}
- parts.forEach(q=>{q.m.instanceColor.needsUpdate=true});
+   job:'walk',route:[],wait:rnd()*3,prop:null,pose:'idle',w:0,face:null,home:null,legs:kid?.86:1,wide:1,lift:0,look:0,lookT:rnd()*8};
+  const col={skin:pick(skin),cloth:pick(cloth),hair:pick(hair),accent:pick(accent),kilt:kiltC,legs:null,shoe:PP.shoe||0x4a3020,eye:0x16100c,hoof:0x3a3028,jar:PROPC.jar,basket:PROPC.basket,sack:PROPC.sack,tool:PROPC.tool};if(PP.kind)Object.assign(col,PP.kind(p));   // ...and decide who is what
+  if(col.legs==null||col.legs===0)col.legs=col.skin;
+  if(col.torso==null)col.torso=woman?col.cloth:(rnd()<0.65?col.skin:col.cloth);   // many men bare-chested, some in a tunic
+  p.col=col;ppl.push(p)}
+ // each part is drawn only for the people who have it (a beard for dwarves, a horse's body for centaurs), so hidden parts cost nothing
+ const isCent=p=>!!(CH&&PP.centaur.who(p));
+ const has=(q,p)=>{const n=q.name;if(q.who&&!/^c_/.test(n)&&!q.who(p))return false;if(n==='kilt')return!p.woman;if(n==='dress')return p.woman;if(n==='hairM')return!p.woman;if(n==='hairW')return p.woman;if(n==='collar')return!p.kid;
+  if(/^c_/.test(n))return isCent(p);if(isCent(p)&&(q.seg==='hips'||/^(leg|foot)/.test(q.seg)))return false;return true};
+ parts.forEach(q=>{q.slot=new Int16Array(MAX).fill(-1);q.list=[];ppl.forEach(p=>{if(has(q,p)){q.slot[p.i]=q.list.length;q.list.push(p.i)}});
+  const m=new T.InstancedMesh(q.geo,mat,Math.max(1,q.list.length));const tiny=/^(eyes|ears|earsLong|earsShort|nose|belt|clasp|collar|hand|tusks|braids|cuff)/.test(q.name);m.userData.cs=!tiny;m.castShadow=!!o.shadows&&!tiny;m.receiveShadow=true;m.count=0;m.frustumCulled=false;o.root.add(m);q.m=m;   // small things cast no shadow worth drawing
+  q.list.forEach((i,k)=>{const c=ppl[i].col;m.setColorAt(k,new T.Color(c[q.col]!=null?c[q.col]:typeof q.col==='number'?q.col:0xffffff))});if(m.instanceColor)m.instanceColor.needsUpdate=true});
+ const horseOut={},horseJ=CH&&CH.J;
 
  /* ---------- getting about: plaza spokes and the ring road ---------- */
  let spokes=[0,1,2,3,4,5].map(k=>k*TAU/6);
@@ -107,7 +138,7 @@ VG.create=function(o){// o: {root, center, side, TV, ringR, plazaR, shadows, max
 
  VG.setBuildings=function(list,n){blds=list;count=Math.min(MAX,n);
   setSpokes(list.filter(b=>rad(b.w.x-cx,b.w.z-cz)<30).map(b=>[b.w.x-cx,b.w.z-cz]));
-  parts.forEach(q=>q.m.count=count);blob.count=count;plan()};
+  parts.forEach(q=>{let n=0;while(n<q.list.length&&q.list[n]<count)n++;q.m.count=n});blob.count=count;plan()};
 
  // what each person does next, once they arrive somewhere
  function next(p){const s=p.site;
@@ -131,8 +162,7 @@ VG.create=function(o){// o: {root, center, side, TV, ringR, plazaR, shadows, max
    default:{const a=rnd()*TAU,R=rnd()<0.5?rnd()*(o.plazaR-1):RING+(rnd()-0.5)*3;go(p,Math.cos(a)*R,Math.sin(a)*R,()=>{p.pose='idle';p.wait=1+rnd()*4})}}}
 
  /* ---------- every frame ---------- */
- const _m=new T.Matrix4(),_mu=new T.Matrix4(),_mp=new T.Matrix4(),_mr=new T.Matrix4(),_h=new T.Matrix4(),_hi=new T.Matrix4(),_q=new T.Quaternion(),_v=new T.Vector3(),_s=new T.Vector3(),Y=new T.Vector3(0,1,0),ZERO=new T.Matrix4().makeScale(0,0,0);
- _h.makeTranslation(0,0.95,0);_hi.makeTranslation(0,-0.95,0);
+ const _mp=new T.Matrix4(),_q=new T.Quaternion(),_v=new T.Vector3(),_s=new T.Vector3(),Y=new T.Vector3(0,1,0),ZERO=new T.Matrix4().makeScale(0,0,0);
  VG.update=function(dt,t){
   for(let i=0;i<count;i++){const p=ppl[i];
    // the ploughman walks behind his ox, holding the plough
@@ -149,35 +179,55 @@ VG.create=function(o){// o: {root, center, side, TV, ringR, plazaR, shadows, max
    pose(p,t,dt)}
   parts.forEach(q=>{q.m.instanceMatrix.needsUpdate=true});blob.instanceMatrix.needsUpdate=true};
 
- function pose(p,t,dt){const i=p.i,w=p.w,cyc=t*p.sp*3.4+p.ph,sw=Math.sin(cyc)*0.65*w;
-  let armL=-sw*0.8,armR=sw*0.8,armLz=0,armRz=0,legL=sw,legR=-sw,bend=0,bob=Math.abs(Math.cos(cyc))*0.07*w,turn=0;
+ // every joint of one person, every frame
+ const _b=new T.Matrix4(),_lb=new T.Matrix4(),_ub=new T.Matrix4(),_t1=new T.Matrix4(),_r1=new T.Matrix4(),_e=new T.Euler(),SEG={};
+ ['hips','torso','chest','head','legL','legL2','footL','legR','legR2','footR','armL','armL2','armR','armR2'].forEach(k=>SEG[k]=new T.Matrix4());
+ const about=(out,parent,j,rx,ry,rz)=>{out.copy(parent).multiply(_t1.makeTranslation(j.x,j.y,j.z)).multiply(_r1.makeRotationFromEuler(_e.set(rx,ry,rz,'YXZ'))).multiply(_t1.makeTranslation(-j.x,-j.y,-j.z));return out};
+ function pose(p,t,dt){const i=p.i,w=p.w,kid=p.kid,run=kid?1:0,cyc=t*p.sp*(kid?2.6:2.9)+p.ph,s=Math.sin(cyc),c=Math.cos(cyc);
+  const cent=CH&&PP.centaur.who(p);
+  // walking: the legs swing from the hips and bend at the knee as they come forward; arms swing against them
+  const A=(.4+run*.22)*w,K=(.85+run*.45)*w;
+  let th=[-A*s,A*s],kn=[.06*w+K*Math.max(0,c)**1.5,.06*w+K*Math.max(0,-c)**1.5],ft=[0,0];
+  let ax=[A*.75*s,-A*.75*s],az=[.06,.06],el=[.22+.25*w*Math.max(0,-s),.22+.25*w*Math.max(0,s)],bend=.03*w+run*.08*w,turn=0,twist=.07*w*s,hy=0,hp=0,drop=0;
+  let bob=.028*w*(1+Math.cos(2*cyc))*(1+run),sway=.018*w*s;
   const carry=p.prop==='jar'||p.prop==='basket',shoulder=p.prop==='sack';
-  if(carry){armR=0;armRz=2.75}          // one hand steadies the load on the head
-  if(shoulder){armR=-0.4;armRz=2.2}
-  if(p.pose==='plough'){armL=-0.75;armR=-0.75;bend=0.25}
-  else if(!p.moving){const k=t+p.ph;
-   if(p.pose==='hammer'){armR=-1.2-Math.max(0,Math.sin(k*6))*1.3;armL=-0.5;bend=0.18}
-   else if(p.pose==='call'){armR=-1.4+Math.sin(k*3)*0.5;armRz=0.3;armL=-0.3+Math.sin(k*2.2)*0.2;turn=Math.sin(k*0.7)*0.4}
-   else if(p.pose==='pray'){armL=-2.6;armR=-2.6;armLz=-0.35;armRz=0.35;bend=0.08*Math.max(0,Math.sin(k*0.8))}
-   else if(p.pose==='chat'){armR=-0.5+Math.sin(k*2.6)*0.45;armL=-0.15+Math.sin(k*1.7+1)*0.2;turn=Math.sin(k*0.9)*0.35;bend=0.04*Math.sin(k*1.3)}
-   else if(p.pose==='lift'){bend=0.5;armL=-1.1;armR=-1.1}
-   else if(p.pose==='hoe'){const h=Math.max(0,Math.sin(k*2.6));bend=0.35+h*0.15;armR=-2.2+h*1.7;armL=-1.9+h*1.5}
-   else{armL=Math.sin(t*1.1+p.ph)*0.06;armR=-armL}}
-  // out past the flat ground, follow the slope
-  const r2=p.x*p.x+p.z*p.z;_v.set(cx+p.x,(r2>7700&&o.gh?o.gh(p.x,p.z):cy)+bob,cz+p.z);_q.setFromAxisAngle(Y,p.r);_s.setScalar(p.sc);_m.compose(_v,_q,_s);
-  // the upper body bends at the hips
-  _mu.copy(_m).multiply(_h).multiply(_mr.makeRotationX(bend)).multiply(_hi);if(turn)_mu.multiply(_mr.makeRotationY(turn));
-  for(const q of parts){let show=q.who?q.who(p):true;const n=q.name;
-   if(n==='kilt')show=!p.woman;else if(n==='dress')show=p.woman;else if(n==='hairM')show=!p.woman;else if(n==='hairW')show=p.woman;
-   else if(n==='collar')show=!p.kid;else if(n==='jar')show=p.prop==='jar';else if(n==='basket')show=p.prop==='basket';else if(n==='sack')show=p.prop==='sack';
-   else if(n==='tool')show=(p.job==='build'||p.job==='farm')&&!p.moving;
-   if(!show){q.m.setMatrixAt(i,ZERO);continue}
-   const base=q.upper?_mu:_m;
-   if(q.piv){const a=q.limb==='legL'?legL:q.limb==='legR'?legR:q.limb==='armL'?armL:armR,z=q.limb==='armL'?armLz:q.limb==='armR'?armRz:0;
-    _mr.makeRotationX(a);if(z)_mr.premultiply(_mp.makeRotationZ(q.limb==='armL'?-z:z));_mr.setPosition(q.piv[0],q.piv[1],q.piv[2]);
-    q.m.setMatrixAt(i,_mp.multiplyMatrices(base,_mr))}
-   else q.m.setMatrixAt(i,base)}
-  blob.setMatrixAt(i,_m)}
+  // one hand steadies a load on the head, or a sack on the shoulder
+  if(carry){ax[1]=-.15;az[1]=2.45;el[1]=1.35}
+  if(shoulder){ax[1]=-.5;az[1]=.35;el[1]=2.2}
+  if(p.pose==='plough'){ax=[-.75,-.75];el=[.5,.5];az=[.12,.12];bend+=.18}
+  else if(!p.moving){const k=t+p.ph,breath=Math.sin(t*1.6+p.ph);
+   // looking about now and then
+   p.lookT-=dt;if(p.lookT<0){p.lookT=3+rnd()*6;p.look=(rnd()-.5)*1.1}p.hy=(p.hy||0)+(p.look-(p.hy||0))*Math.min(1,dt*2.5);hy=p.hy*.7;
+   ax=[.04*breath,-.04*breath];el=[.18,.18];az=[.07,.07];
+   if(p.pose==='hammer'){const h=Math.max(0,Math.sin(k*5.2)),hit=Math.pow(1-h,3);ax[1]=-1.35-1.05*h;el[1]=.35+.5*h;ax[0]=-.75;el[0]=1.1;az[0]=-.15;bend=.2+.1*hit;kn=[.15,.15];hp=.2;hy=0}
+   else if(p.pose==='call'){ax[1]=-1.25+Math.sin(k*3)*.35;az[1]=.45;el[1]=1.2+Math.sin(k*3)*.4;ax[0]=-.2+Math.sin(k*2.2)*.15;el[0]=.4;turn=Math.sin(k*.7)*.4;hy=turn*.5}
+   else if(p.pose==='pray'){ax=[-.55,-.55];az=[-.32,-.32];el=[1.55,1.55];hp=.32*Math.max(.3,Math.sin(k*.6));bend=.06;hy=0}
+   else if(p.pose==='chat'){ax[1]=-.45+Math.sin(k*2.6)*.35;el[1]=1.0+Math.sin(k*2.1)*.4;az[1]=.12;ax[0]=-.1+Math.sin(k*1.7+1)*.15;el[0]=.35+Math.sin(k*1.3)*.15;turn=Math.sin(k*.9)*.3;hy=Math.sin(k*.5)*.4;hp=-.05+.06*Math.sin(k*1.9)}
+   else if(p.pose==='lift'){bend=.65;th=[-.85,-.85];kn=[1.35,1.35];ft=[.5,.5];drop=.16;ax=[-1.1,-1.1];el=[.25,.25];az=[.1,.1];hp=-.3}
+   else if(p.pose==='hoe'){const h=Math.max(0,Math.sin(k*2.6));bend=.35+h*.15;ax=[-1.6+h*1.2,-1.75+h*1.25];el=[.7-h*.4,.6-h*.4];th=[-.28,.12];kn=[.3,.12];hp=.2;hy=0}
+   else{th=[-.03,.03+.02*Math.sin(t*.4+p.ph)];sway=.015*Math.sin(t*.4+p.ph)}}
+  // children skip, hands loose
+  const lf=p.legs,uy=(lf-1)*.97;
+  _b.compose(_v.set(cx+p.x,(p.x*p.x+p.z*p.z>7700&&o.gh?o.gh(p.x,p.z):cy),cz+p.z),_q.setFromAxisAngle(Y,p.r),_s.setScalar(p.sc));
+  _b.multiply(_t1.makeTranslation(sway,bob-drop+(cent?.27:0)*0,0));
+  _lb.copy(_b).multiply(_r1.makeScale(1,lf,1));_ub.copy(_b).multiply(_t1.makeTranslation(0,uy+(cent?.06:0),cent?.08:0));
+  about(SEG.hips,_ub,J.waist,0,twist,0);
+  about(SEG.chest,_ub,J.waist,bend,turn-twist*1.3,0);
+  SEG.torso.copy(SEG.chest);if(p.wide!==1)SEG.torso.multiply(_t1.makeTranslation(0,.97,0)).multiply(_r1.makeScale(p.wide,1,p.wide*.96)).multiply(_t1.makeTranslation(0,-.97,0));
+  about(SEG.head,SEG.chest,J.neck,hp-bend*.5,hy,0);
+  for(const k of[0,1]){const L=k?'R':'L',sg=k?1:-1;
+   about(SEG['leg'+L],_lb,J.hip[k],th[k],0,0);about(SEG['leg'+L+'2'],SEG['leg'+L],J.knee[k],kn[k],0,0);about(SEG['foot'+L],SEG['leg'+L+'2'],J.ankle[k],ft[k]-(th[k]+kn[k])*.55,0,0);
+   const ar=SEG['arm'+L];ar.copy(SEG.chest);if(p.wide!==1)ar.multiply(_t1.makeTranslation(sg*.2*(p.wide-1),0,0));about(ar,ar,J.shoulder[k],ax[k],0,sg*az[k]);
+   about(SEG['arm'+L+'2'],ar,J.elbow[k],-el[k],0,0)}
+  if(cent)// the horse half walks like a horse
+   Beasts3D.pose(T,horseJ,{walk:w,ph:((t*p.sp*.5+p.ph)%1+1)%1,tail:Math.sin(t*1.7+p.ph)*.35,breathe:Math.sin(t*1.5+p.ph)},horseOut);
+  for(const q of parts){const k=q.slot[i];if(k<0)continue;const n=q.name;let show=true;
+   // things carried come and go
+   if(n==='jar')show=p.prop==='jar';else if(n==='basket')show=p.prop==='basket';else if(n==='sack')show=p.prop==='sack';else if(n==='tool')show=(p.job==='build'||p.job==='farm')&&!p.moving;
+   if(!show){q.m.setMatrixAt(k,ZERO);continue}
+   if(q.seg.startsWith('c_'))q.m.setMatrixAt(k,_mp.multiplyMatrices(_b,horseOut[q.seg.slice(2)]));
+   else q.m.setMatrixAt(k,SEG[q.seg]||_b)}
+  blob.setMatrixAt(i,_b)}
  VG.count=()=>count;
  return VG};
 })();

@@ -94,7 +94,7 @@ L.create=function(o){// o: {root, center, side, TV, shadows, kit}
   ['legFL',cylG(0.1,0.07,0.88,0,0,0),'leg',[-0.22,0.88,0.5]],['legFR',cylG(0.1,0.07,0.88,0,0,0),'leg',[0.22,0.88,0.5]],
   ['legBL',cylG(0.1,0.07,0.88,0,0,0),'leg',[-0.22,0.88,-0.52]],['legBR',cylG(0.1,0.07,0.88,0,0,0),'leg',[0.22,0.88,-0.52]],
   ['tail',cylG(0.04,0.02,0.55,0,0,0,0.25,5),'body',[0,1.18,-0.74]],
-  ['plough',mergeG([cylG(0.06,0.06,2.6,0,0,0,-1.25,5),cylG(0.05,0.05,0.9,0,-0.9,-2.4,-0.4,5)]),'wood',[0,1.0,-0.4]]];
+  ['plough',mergeG([cylG(0.06,0.06,2.6,0,0,0,-1.25,5),cylG(0.05,0.05,0.9,0,-0.9,-2.4,-0.4,5)]),'wood',[0,1.0,-0.4]]].concat(LF.parts?LF.parts(T,{sph,cylG,mergeG}):[]);   // a theme can add a horn, a mane, wings: [name, geometry, colour, pivot, which animals]; names that begin with 'head' follow the head
  const AK=Object.assign({
   goat:{n:8,col:[0xe8e0d0,0x5a4030,0x2a2420,0xb08860],sc:[0.55,0.6,0.62],horns:1,ears:1,sp:1.1,home:'pen'},
   ox:{n:2,col:[0x9a6038,0xe0d2b8,0x6a4026],sc:[1.15,1.08,1.25],horns:1.4,ears:1,sp:0.9,home:'plough'},
@@ -102,8 +102,19 @@ L.create=function(o){// o: {root, center, side, TV, shadows, kit}
  const animals=[];for(const k in AK){const d=AK[k];for(let i=0;i<d.n;i++)animals.push({kind:k,d,i,x:0,z:0,r:rnd()*TAU,w:0,ph:rnd()*TAU,graze:0,wait:rnd()*3,route:[],moving:false,col:d.col[i%d.col.length]})}
  const NA=animals.length,amat=new T.MeshStandardMaterial({color:0xffffff,roughness:0.9});
  const AC={horn:0xe8dcc0,leg:null,wood:0x6a4424};
- const aparts=AP.map(([name,geo,c,piv])=>{geo.computeVertexNormals&&geo.attributes.normal||geo.computeVertexNormals();const m=mk(geo,amat,NA);m.count=NA;
-  animals.forEach((a,i)=>{const cc=c==='body'||c==='head'?a.col:c==='leg'?new T.Color(a.col).multiplyScalar(0.8).getHex():AC[c];m.setColorAt(i,new T.Color(cc))});m.instanceColor.needsUpdate=true;return{name,m,piv}});
+ const aparts=AP.map(([name,geo,c,piv,who])=>{geo.computeVertexNormals&&geo.attributes.normal||geo.computeVertexNormals();const m=mk(geo,amat,NA);m.count=NA;
+  animals.forEach((a,i)=>{const cc=c==='body'||c==='head'?a.col:c==='leg'?new T.Color(a.col).multiplyScalar(0.8).getHex():typeof c==='number'?c:AC[c];m.setColorAt(i,new T.Color(cc))});m.instanceColor.needsUpdate=true;return{name,m,piv,who}});
+ // lifelike beasts (plan: horse, donkey, ox, goat or boar) from engine/beasts3d.js; a horse may have a horn (unicorn) or wings (winged)
+ const groups={};animals.forEach(a=>{const pl=a.d.plan;if(!pl||!window.Beasts3D)return;(groups[pl]=groups[pl]||[]).push(a)});
+ const hgroups=Object.keys(groups).map(pl=>{const HA=groups[pl],H=pl==='horse'?Beasts3D.horse(T,{wings:HA.some(a=>a.d.winged),horn:HA.some(a=>a.d.unicorn)}):Beasts3D.beast(T,{kind:pl,horns:HA.some(a=>a.d.horns!==0)?1:0});
+  const hmat=new T.MeshStandardMaterial({color:0xffffff,roughness:0.74}),out={};
+  HA.forEach((a,j)=>{a.hj=j;a.hg=null;a.gph=rnd();a.rouse=4+rnd()*12;a.flick=0});
+  const parts=H.parts.map(q=>{const m=mk(q.geo,hmat,HA.length);m.count=HA.length;
+   HA.forEach(a=>{const d=a.d,c=new T.Color(a.col),hsl={};c.getHSL(hsl);const pick=v=>v==null?null:new T.Color(Array.isArray(v)?v[a.i%v.length]:v);
+    const cc={coat:c,dark:pick(d.dark)||(hsl.l>.75?new T.Color(0x8c8690):c.clone().multiplyScalar(.55)),pale:pick(d.pale)||c.clone().lerp(new T.Color(0xf0ebe2),.6),hair:pick(d.hair)||c.clone().offsetHSL(0,0,-.25),
+     hoof:pick(d.hoof)||new T.Color(0x3a3028),eye:new T.Color(0x0c0806),horn:pick(d.hornCol)||new T.Color(0xe6dcc4),wing:new T.Color(0xffffff),wingTip:pick(d.wingTip)||new T.Color(0xe2eaf4)}[q.col];m.setColorAt(a.hj,cc||c)});
+   m.instanceColor.needsUpdate=true;const who=q.name==='horn'?d=>d.unicorn:/^wing/.test(q.name)?d=>d.winged:q.name==='horns'?d=>d.horns!==0:null;return{m,seg:q.seg,who}});
+  const g={pl,J:H.J,parts,out,stride:{horse:1.75,donkey:1.3,ox:1.6,goat:.9,boar:.9}[pl]};HA.forEach(a=>a.hg=g);return g});
  // where each animal belongs
  let ploughers=[],market=null;
  function home(a){if(a.kind&&a.d.home==='plough'){const f=fields[(a.i*2+1)%fields.length];a.field=f;a.row=0;a.dirn=1;
@@ -154,17 +165,29 @@ L.create=function(o){// o: {root, center, side, TV, shadows, kit}
     a.moving=true}
    else{a.moving=false;a.wait-=dt;if(a.wait<=0){if(d.home==='plough')plough(a);else if(d.home==='pen'||rnd()<0.15)graze(a);else a.wait=4+rnd()*6}}
    a.w+=((a.moving?1:0)-a.w)*Math.min(1,dt*5);
-   pose(a,i,t)}
-  aparts.forEach(q=>{q.m.instanceMatrix.needsUpdate=true})};
- function pose(a,i,t){const d=a.d,cyc=t*d.sp*4.2+a.ph,sw=Math.sin(cyc)*0.55*a.w;
+   if(a.hg)a.gph=(a.gph+dt*d.sp*a.w/(a.hg.stride*d.sc[2]))%1;
+   pose(a,i,t,dt)}
+  aparts.forEach(q=>{q.m.instanceMatrix.needsUpdate=true});hgroups.forEach(g=>g.parts.forEach(q=>{q.m.instanceMatrix.needsUpdate=true}))};
+ // a horse: walks in four beats, nods as it goes, grazes with its neck right down, swishes its tail; a winged horse
+ // shakes out its wings now and then
+ function horse(a,i,t,dt){const d=a.d,k=t+a.ph,grazing=!a.moving&&a.graze>0;
+  a.gn=(a.gn||0)+((grazing?1:0)-(a.gn||0))*Math.min(1,dt*1.2);
+  a.flick-=dt;if(a.flick<-4-rnd()*6)a.flick=.6;
+  let wing=0,flap=0;if(d.winged){a.rouse-=dt;if(a.rouse<0){const e=-a.rouse;wing=Math.min(1,e/0.8)*Math.min(1,Math.max(0,(3.2-e)/0.9));flap=wing*(.25+.35*Math.sin(e*7));if(e>3.2)a.rouse=10+rnd()*16}}
+  const low=a.hg.pl==='boar'||a.hg.pl==='goat'?.75:a.hg.pl==='ox'?.9:1;const q={walk:a.w,ph:a.gph,neck:a.gn*low*(1.32+Math.sin(k*1.7)*.05)+(1-a.gn)*(a.moving?.05:.1+Math.sin(k*.45)*.12)-wing*.2,head:a.gn*.35+(1-a.gn)*(.05+.05*Math.sin(k*.6)),
+   look:a.moving?0:Math.sin(k*.33)*.45*(1-a.gn*.7),tail:Math.sin(t*1.4+a.ph)*.22+(a.flick>0?Math.sin(a.flick*18)*.5:0),tailLift:a.flick>0?.25:0,breathe:Math.sin(t*1.5+a.ph),wing,flap,fold:.25};
+  const G=a.hg;Beasts3D.pose(T,G.J,q,G.out);
+  for(const hp of G.parts){if(hp.who&&!hp.who(d)){hp.m.setMatrixAt(a.hj,ZERO);continue}hp.m.setMatrixAt(a.hj,_m2.multiplyMatrices(_m,G.out[hp.seg]))}}
+ function pose(a,i,t,dt){const d=a.d,cyc=t*d.sp*4.2+a.ph,sw=Math.sin(cyc)*0.55*a.w;
   const k=t+a.ph,grazing=!a.moving&&a.graze>0,head=grazing?0.95+Math.sin(k*2.2)*0.12:(a.moving?0.12+Math.sin(cyc*2)*0.04:Math.sin(k*0.5)*0.15),look=a.moving?0:Math.sin(k*0.37)*0.5*(grazing?0.3:1);
   _v.set(cx+a.x,(a.d.home==='plough'?gh(a.x,a.z):cy)+Math.abs(Math.cos(cyc))*0.04*a.w,cz+a.z);_q.setFromAxisAngle(Y,a.r);_s.set(d.sc[0],d.sc[1],d.sc[2]);_m.compose(_v,_q,_s);
+  if(a.hg){_v.y=(a.d.home==='plough'?gh(a.x,a.z):cy);_m.compose(_v,_q,_s);horse(a,i,t,dt||0);for(const q of aparts)q.m.setMatrixAt(i,q.name==='plough'&&d.home==='plough'?_m:ZERO);return}
   for(const q of aparts){const n=q.name;
-   if((n==='horns'&&!d.horns)||(n==='plough'&&d.home!=='plough')){q.m.setMatrixAt(i,ZERO);continue}
+   if((q.who&&!q.who(d))||(n==='horns'&&!d.horns)||(n==='plough'&&d.home!=='plough')){q.m.setMatrixAt(i,ZERO);continue}
    if(!q.piv){q.m.setMatrixAt(i,_m);continue}
    let rx=0,ry=0;
    if(n==='legFL'||n==='legBR')rx=sw;else if(n==='legFR'||n==='legBL')rx=-sw;
-   else if(n==='head'||n==='horns'||n==='ears'){rx=head;ry=look}
+   else if(n.startsWith('head')||n==='horns'||n==='ears'){rx=head;ry=look}
    else if(n==='tail'){rx=0.2;ry=Math.sin(t*3+a.ph)*0.5}
    _mr.makeRotationY(ry).multiply(_m2.makeRotationX(rx));
    if(n==='ears'&&d.ears!==1)_mr.multiply(_m2.makeTranslation(0,0.42,0)).multiply(_m2.makeScale(1,d.ears,1)).multiply(_m2.makeTranslation(0,-0.42,0));   // long ears grow up from their base
