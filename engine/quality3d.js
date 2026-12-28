@@ -45,6 +45,17 @@ Q.label=()=>({auto:'Auto',low:'Smooth',high:'Detailed'})[Q.mode];
    screen, which is used by the landscapes; they do more work for each dot, so they get a smaller budget) */
 Q.dpr=function(max,w,h){const t=Q.tier,cap=[1,1.5,2][t],dev=window.devicePixelRatio||1,own=Math.min(dev,max||cap,cap)*(Q.lowRes?0.75:1),
   dots=[1.1e6,1.9e6,3.4e6][t]*(Q.lowRes?0.7:1)*(w?1:0.7);return Math.max(own,Math.min(dev,3,Math.sqrt(dots/((w||innerWidth||1)*(h||innerHeight||1)))))};
+/* the browser can take a 3D picture away at any moment: the graphics chip was needed elsewhere, or its driver stumbled. Every
+   3D picture of the game is watched here. For a quarter of a second nothing happens: it may come straight back. Then o.gone() puts the
+   drawn picture in its place, and when the browser gives the 3D back, however late, o.fresh() repaints what was lost with it and
+   o.back() carries on in 3D. A picture that is taken away three times within three minutes stays drawn: better than one that
+   flickers. While it is away it is hidden, because browsers show an empty or a white square there */
+Q.watch=function(cv,o){let t=0,away=false,when=[];const tell=()=>dispatchEvent(new Event('drawn3d'));
+ cv.addEventListener('webglcontextlost',e=>{e.preventDefault();cv.style.visibility='hidden';if(!document.hidden)when.push(Date.now());if(o.lost)o.lost();
+  clearTimeout(t);t=setTimeout(()=>{if(!away){away=true;o.gone();tell()}},250)});
+ cv.addEventListener('webglcontextrestored',()=>{clearTimeout(t);when=when.filter(x=>Date.now()-x<18e4);if(away&&when.length>2)return;
+  cv.style.visibility='';if(o.fresh)o.fresh();if(away){away=false;o.back();tell()}})};
+
 // what each level allows
 Q.f=function(){const t=Q.tier;return{shadows:t>0,shadowSize:t>1?2048:1024,grass:t>0,scenery:[0.5,0.8,1][t],people:[24,50,96][t],
  effects:[0.4,0.7,1][t],clouds:[8,14,22][t],lightGround:t===0,texSize:t>1?512:256}};

@@ -5,11 +5,13 @@
 'use strict';
 const T=window.THREE,TC=window.THEME_CAT;if(!T||!TC)return;
 const C={};window.Cat3D=C;
-let R=null,cv,scene,cam,cat,raf=0,items=[],lastT=0;
+let R=null,cv,scene,cam,cat,raf=0,items=[],lastT=0,out=false;
 const calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)');
 
-function setup(){if(R)return true;
+function setup(){if(R)return!out;
  try{cv=document.createElement('canvas');R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,preserveDrawingBuffer:true})}catch(e){return false}
+ if(window.Quality3D)Quality3D.watch(cv,{lost(){out=true},gone(){for(const i of items){i.c.style.display='none';i.el.classList.remove('cat3')}},fresh(){out=false},
+  back(){for(const i of items){i.c.style.display='';i.el.classList.add('cat3')}}});
  R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.15;R.setPixelRatio(1);
  scene=new T.Scene();cam=new T.PerspectiveCamera(26,1,0.1,60);
  scene.add(new T.HemisphereLight(0xfff4e0,0x5a5078,2.1));
@@ -30,7 +32,7 @@ C.act=()=>cat&&cat.userData.act();
 function frame(now){raf=0;items=items.filter(i=>i.el.isConnected);if(!items.length)return;
  if(document.hidden){setTimeout(()=>{if(!raf)raf=requestAnimationFrame(frame)},300);return}
  // 30 pictures a second are plenty for her, and kind to a phone's battery
- if(now-lastT<30){raf=requestAnimationFrame(frame);return}lastT=now;
+ if(now-lastT<30||out){raf=requestAnimationFrame(frame);return}lastT=now;
  const t=now/1000;let posed=false;
  for(const it of items){const w=it.c.clientWidth,h=it.c.clientHeight;if(!w||!h||it.el.closest('.catpal:not(.on)'))continue;
   const d=Math.min(window.Quality3D&&Quality3D.tier===0?1.5:2.5,devicePixelRatio||1),W=Math.round(w*d),H=Math.round(h*d);if(it.c.width!==W||it.c.height!==H){it.c.width=W;it.c.height=H}

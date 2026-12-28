@@ -5,7 +5,7 @@
 'use strict';
 const T=window.THREE,TF=window.THEME_FOES;if(!T||!TF)return;
 const F={};window.Foe3D=F;
-let R=null,scene,cam,canvas,cur=null,curId='',raf=0,host=null,hitT=-9,downT=-9,tauntT=-9,flash=null,lamps=null,yaw0=-0.35;
+let R=null,scene,cam,canvas,cur=null,curId='',raf=0,host=null,hitT=-9,downT=-9,tauntT=-9,flash=null,lamps=null,yaw0=-0.35,out=false,last=null;
 
 // a lair's light: one hard, cool lamp from high up, its own colour creeping up from below, and a bright edge behind.
 // The theme says the colours (THEME_FOES.mood); a creature without any gets plain warm light
@@ -16,9 +16,12 @@ F.lights=function(sc,id){const L={hemi:new T.HemisphereLight(0x8fa4d8,0x3a2a20,1
 F.frame=function(cam,id,o){const v=(TF.view||{})[id];if(v){const a=Math.min(1,cam.aspect||1),d=v.r/Math.tan(cam.fov*Math.PI/360)/a;cam.position.set(v.at[0]+d*0.14,v.at[1]+d*(v.lift==null?-0.05:v.lift),v.at[2]+d*0.98);cam.lookAt(v.at[0],v.at[1],v.at[2]);return}
  const bb=new T.Box3().setFromObject(o),sz=bb.getSize(new T.Vector3()),c=bb.getCenter(new T.Vector3()),r=Math.max(sz.x,sz.y,sz.z*0.55)*0.6,d=r/Math.sin(cam.fov*Math.PI/360)*1.05;cam.position.set(c.x+d*0.3,c.y+d*0.32,c.z+d*0.9);cam.lookAt(c.x,c.y,c.z)};
 
-function setup(){if(R)return true;
+function setup(){if(R)return!out;
  try{canvas=document.createElement('canvas');canvas.className='foe3d';canvas.setAttribute('aria-hidden','true');
   R=new T.WebGLRenderer({canvas,antialias:true,alpha:true})}catch(e){return false}
+ // the drawn monster stands underneath and takes over; when the 3D comes back it carries on where the monster is shown now
+ if(window.Quality3D)Quality3D.watch(canvas,{lost(){out=true},gone(){if(host)host.classList.remove('has3d');canvas.remove()},fresh(){out=false},
+  back(){if(last&&last[0].isConnected){const d=downT;F.mount(...last);downT=d}}});
  R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.setPixelRatio(window.Quality3D?Quality3D.dpr(2):Math.min(2,devicePixelRatio||1));R.shadowMap.enabled=true;
  scene=new T.Scene();cam=new T.PerspectiveCamera(32,1,0.1,100);
  lamps=F.lights(scene);
@@ -27,7 +30,7 @@ function setup(){if(R)return true;
  return true}
 
 // show monster `id` inside element `el` (which keeps its picture as a fallback underneath)
-F.mount=function(el,id){if(!el||!TF||!setup())return false;const kit=window.Board3D&&window.Board3D.kit;if(!kit)return false;
+F.mount=function(el,id){last=[el,id];if(!el||!TF||!setup())return false;const kit=window.Board3D&&window.Board3D.kit;if(!kit)return false;
  if(id!==curId){if(cur){scene.remove(cur);cur.traverse(m=>{if(m.geometry)m.geometry.dispose()})}cur=TF.build(id,kit);cur.traverse(m=>{if(m.isMesh){m.castShadow=true}});scene.add(cur);curId=id;lamps.set(id);F.frame(cam,id,cur)}
  const md=(TF.mood||{})[id];el.style.setProperty('--lair',md?md.dark:'transparent');
  hitT=downT=-9;yaw0=((TF.view||{})[id]||{}).yaw??-0.35;cur.rotation.set(0,yaw0,0);cur.position.set(0,0,0);cur.scale.setScalar(1);

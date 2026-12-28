@@ -151,7 +151,7 @@ function override(dt,t){const now=performance.now();
  if(now<shakeUntil){pos.x+=(Math.random()-0.5)*0.6;pos.y+=(Math.random()-0.5)*0.6}
  C.cam.position.copy(pos);C.cam.lookAt(tgt);C.cam.updateMatrixWorld();C.sky.position.copy(pos);C.target.copy(tgt);
  dayLight(e);
- C.opts.overlay.classList.toggle('vfar',cur.dist>120&&!focusPos);
+ C.opts.overlay.classList.toggle('vfar',cur.dist>Math.min(120,Z.dist[2]-6)&&!focusPos);
  if(blend>=1&&dir>0&&V._entered){V._entered();V._entered=null}
  if(blend<=0&&dir<0){dayLight(0);V.active=false;C.opts.overlay.classList.remove('vfar');M3.override=null;if(V._exited){V._exited();V._exited=null}}}
 

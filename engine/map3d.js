@@ -72,6 +72,7 @@ function pickTier(){const mob=/Android|iPhone|iPad|Mobile/i.test(navigator.userA
 
 M3.init=function(o){opts=o;KIT=window.Board3D&&window.Board3D.kit;if(!KIT)return false;
  try{R=new T.WebGLRenderer({canvas:o.canvas,antialias:true,powerPreference:'high-performance'})}catch(e){console.warn('3D map off:',e.message);return false}
+ if(window.Quality3D)Quality3D.watch(o.canvas,{gone(){if(o.gone)o.gone()},fresh(){buildEnv();R.shadowMap.needsUpdate=true;kick()},back(){if(o.back)o.back()}});
  const QY=window.Quality3D;tier=QY?QY.tier:pickTier();R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
  R.shadowMap.enabled=tier>0;R.shadowMap.type=T.PCFShadowMap;R.shadowMap.autoUpdate=false;R.shadowMap.needsUpdate=true;
  scene=new T.Scene();scene.fog=new T.Fog(0xffffff,100,500);
@@ -102,7 +103,7 @@ function buildSky(){sky=new T.Mesh(new T.SphereGeometry(2000,32,16),new T.Shader
  fragmentShader:'uniform vec3 top;uniform vec3 hor;varying vec3 vP;void main(){float k=pow(clamp(vP.y,0.,1.),.55);gl_FragColor=vec4(mix(hor,top,k),1.);\n#include <colorspace_fragment>\n}'}));
  sky.renderOrder=-1;scene.add(sky)}
 
-function buildEnv(){const s=new T.Scene(),g=new T.SphereGeometry(10,24,12),col=[],c=new T.Color(),top=new T.Color(0x9cc8ff),hor=new T.Color(0xffe2b0),bot=new T.Color(0x6a5030),p=g.attributes.position;
+function buildEnv(){if(scene.environment)scene.environment.dispose();const s=new T.Scene(),g=new T.SphereGeometry(10,24,12),col=[],c=new T.Color(),top=new T.Color(0x9cc8ff),hor=new T.Color(0xffe2b0),bot=new T.Color(0x6a5030),p=g.attributes.position;
  for(let i=0;i<p.count;i++){const y=p.getY(i)/10;if(y>0)c.copy(hor).lerp(top,Math.pow(y,0.6));else c.copy(hor).lerp(bot,Math.min(1,-y*3));col.push(c.r,c.g,c.b)}
  g.setAttribute('color',new T.Float32BufferAttribute(col,3));s.add(new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide})));
  const sunM=new T.Mesh(new T.SphereGeometry(1.2,10,8),new T.MeshBasicMaterial({color:new T.Color(0xfff0c8).multiplyScalar(5)}));sunM.position.set(-5,6,3);s.add(sunM);

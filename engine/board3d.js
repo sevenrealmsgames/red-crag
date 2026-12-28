@@ -48,6 +48,9 @@ let beltTex=null,beltOff=0,beltPulseT=-9;
 B3.init=function(o){if(!TH)return false;opts=o;N=o.N||8;
  try{canvas=document.createElement('canvas');canvas.className='b3d';canvas.setAttribute('aria-hidden','true');
   R=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})}catch(e){console.warn('3D board off:',e.message);return false}
+ // without its 3D picture the board is the drawn one: the game's own elements were there all the time, and the level goes on
+ if(QY)QY.watch(canvas,{gone(){B3.on=false;document.documentElement.classList.remove('gl3d');o.board.style.transform='';if(o.changed)o.changed()},
+  fresh(){buildEnv();R.shadowMap.needsUpdate=true},back(){B3.on=true;document.documentElement.classList.add('gl3d');layout();if(o.changed)o.changed()}});
  tier=o.tier!=null?o.tier:QY?QY.tier:pickTier();
  R.outputColorSpace=T.SRGBColorSpace;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=TH.light.exposure||1;
  R.shadowMap.enabled=TIERS[tier].shadow>0;R.shadowMap.type=T.PCFShadowMap;
@@ -69,7 +72,7 @@ function buildLights(){const L=TH.light;
  flashL=new T.PointLight(L.flash||0xffffff,0,0,1.4);scene.add(flashL)}
 
 // a small painted sky for the gems to reflect: warm top, sunset horizon, dark sand below, a sun and a few bright panels
-function buildEnv(){const L=TH.light.env,s=new T.Scene();
+function buildEnv(){if(scene.environment)scene.environment.dispose();const L=TH.light.env,s=new T.Scene();
  const geo=new T.SphereGeometry(10,32,16),col=[],c=new T.Color(),top=new T.Color(L.top),hor=new T.Color(L.horizon),bot=new T.Color(L.bottom);
  const p=geo.attributes.position;for(let i=0;i<p.count;i++){const y=p.getY(i)/10;if(y>0)c.copy(hor).lerp(top,Math.pow(y,.6));else c.copy(hor).lerp(bot,Math.min(1,-y*2.5));col.push(c.r,c.g,c.b)}
  geo.setAttribute('color',new T.Float32BufferAttribute(col,3));s.add(new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide})));
@@ -112,8 +115,22 @@ function buildModels(){const M=TH.materials(KIT);
  inst.halo=im({geo:new T.PlaneGeometry(2.1,2.1),mats:[additive(halo)]},140,false);inst.halo.receiveShadow=false;inst.halo.renderOrder=2;
  inst.beam=im({geo:new T.BoxGeometry(0.96,0.13,0.06),mats:[new T.MeshBasicMaterial({color:0xfff6d0,transparent:true,opacity:.9,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})]},110,false);
  inst.ring=im({geo:new T.TorusGeometry(0.4,0.035,8,40),mats:[new T.MeshBasicMaterial({color:0xffffff,toneMapped:false})]},72,false);
+ // an upgraded charm is charged: jagged bolts lie on a rounded shell just outside its surface, so they run over the front,
+ // round the edge and behind it. Four shapes, each a white-hot core with a coloured sheath
+ const boltGeo=(seed,w)=>{let r=seed*7.13+1;const rnd=()=>{r=Math.sin(r*91.7+3.1)*43758.5;r-=Math.floor(r);return r},P=[],I=[],n=11,A=1.75+rnd()*.7;let off=0;
+  for(let i=0;i<=n;i++){const u=i/n,a=(u-.5)*A;off=off*.35+(rnd()-.5)*.62*Math.sin(Math.PI*Math.min(1,Math.max(0,u)));const th=w*(.35+.65*Math.sin(Math.PI*u));
+   for(const s of[-1,1]){const lat=off+s*th,c=Math.cos(lat);P.push(Math.sin(a)*c*.47,Math.sin(lat)*.47,Math.cos(a)*c*.36)}if(i<n){const k=i*2;I.push(k,k+1,k+2,k+2,k+1,k+3)}}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(P.map(()=>0),3));g.setIndex(I);return g};
+ const boltMat=()=>new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false});
+ for(let i=0;i<4;i++){inst['boltS'+i]=im({geo:boltGeo(i+1,.085),mats:[boltMat()]},48,false);inst['bolt'+i]=im({geo:boltGeo(i+1,.026),mats:[boltMat()]},48,false);inst['bolt'+i].renderOrder=3;inst['boltS'+i].renderOrder=2}
+ // the ring of the second upgrade: a band of fire that goes all the way round, behind the charm and in front of it
+ inst.orbit=im({geo:new T.TorusGeometry(0.47,0.017,8,56),mats:[new T.MeshBasicMaterial({color:0xffffff,toneMapped:false})]},30,false);
+ inst.orbitG=im({geo:new T.TorusGeometry(0.47,0.055,8,40),mats:[boltMat()]},30,false);
+ // two small arrowheads that show a line charm blows both ways
+ inst.arrow=im({geo:(()=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([0,.15,0,.13,0,0,.05,0,0, .13,0,0,0,-.15,0,.05,0,0, 0,.15,0,.05,0,0,-.03,.11,0, 0,-.15,0,-.03,-.11,0,.05,0,0],3));g.computeVertexNormals();return g})(),mats:[new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})]},60,false);
  // shards for shattering charms, and twinkles of light
  inst.shard=im({geo:new T.TetrahedronGeometry(0.13),mats:[new T.MeshStandardMaterial({color:0xffffff,metalness:0.3,roughness:0.15,flatShading:true,envMapIntensity:2})]},420);
+ inst.flare=im({geo:new T.PlaneGeometry(1,1),mats:[additive(glowTex('star'))]},60,false);inst.flare.receiveShadow=false;inst.flare.renderOrder=3;
  inst.spark=im({geo:new T.PlaneGeometry(1,1),mats:[additive(glowTex('star'))]},70,false);inst.spark.receiveShadow=false;inst.spark.renderOrder=3;
  // things still buried under the charms show through as a soft dark shape, like a shadow in the sand
  if(TH.buried){const Bd=TH.buried,mk=(w,h,uv0,uv1,edge)=>{const geo=new T.PlaneGeometry(1,1),a=geo.attributes.uv;for(let i=0;i<a.count;i++)a.setY(i,uv0+a.getY(i)*(uv1-uv0));
@@ -124,7 +141,7 @@ function buildModels(){const M=TH.materials(KIT);
   if(Bd.edge){inst.bur1e=mk(128,128,0,1,1);inst.burTope=mk(128,256,0.5,1,1);inst.burBote=mk(128,256,0,0.5,1)}}}
 
 /* ---------- sizes: the canvas sits centred on the board, a bit larger, with a matching camera ---------- */
-function layout(){const b=opts.board;W=b.clientWidth;if(!W)return;cw=W/N;tilt=(TH.tilt||20)*Math.PI/180;P=W*2.3;
+function layout(){if(!B3.on)return;const b=opts.board;W=b.clientWidth;if(!W)return;cw=W/N;tilt=(TH.tilt||20)*Math.PI/180;P=W*2.3;
  const cwid=Math.round(W*1.5),chei=Math.round(W*1.5);
  canvas.style.width=cwid+'px';canvas.style.height=chei+'px';
  canvas.style.left=Math.round(b.offsetLeft+W/2-cwid/2)+'px';canvas.style.top=Math.round(b.offsetTop+b.offsetHeight/2-chei/2)+'px';
@@ -246,13 +263,18 @@ function sync(t,dt){rollBelts(dt);for(const k in inst)if(k!='shard'&&k!='spark')
   const special=o.s>0&&o.s<5||o.s==6;
   if(special)b=Math.max(b,1.12+0.22*(0.5+0.5*Math.sin(t*4+s.ph)));
   if(popping)b=1+Math.max(0,sx-1)*3;
+  // charged: it rises off the board, a size larger, and sways as if it could hardly hold still
+  const lvl=popping?0:o.s==1||o.s==2?1:o.s==4?2:0;
+  if(lvl&&!moving){z+=0.1+0.035*Math.sin(t*2.6+s.ph);rx+=0.1*Math.sin(t*2.1+s.ph);ry+=0.2*Math.sin(t*1.6+s.ph*1.7);if(!sel){sx*=lvl==2?1.06:1.08;sy*=lvl==2?1.06:1.08}b=1.05+0.12*Math.sin(t*9+s.ph)*Math.sin(t*2.3)}
   if(k=='orb')rz+=t*0.8;
   _c.copy(WHITE).multiplyScalar(b);
   const Y=y-oy,sz=(sx+sy)/2;
   add(k,x,Y,z,rx,ry,rz,sx,sy,sz,_c);
   {const im=inst[k],sa=im&&im.geometry.attributes.aSweep;if(sa)sa.setX(im.count-1,hint&&!popping&&hc<0.42?2+(-0.8+1.6*hc/0.42):0)}
   s.lx=x;s.ly=Y;s.lz=z;
-  if(o.lock)add('wrap',x,Y,z-0.02,0,0,0,1,1,1);
+  // wrapped: the binding breathes a little, as if something inside were moving. Once it is undone, its strips fly off
+  if(o.lock){s.wr=true;const br=Math.sin(t*1.5+s.ph),tw=Math.pow(Math.max(0,Math.sin(t*0.7+s.ph*2)),40)*Math.sin(t*46)*0.05;add('wrap',x,Y,z-0.02,rx,ry,tw,1+0.012*br,1,(!setOn&&(TH.wrapDepth||{})[o.t]||1)*(1+0.02*br))}
+  else if(s.wr){s.wr=false;unwrap(s)}
   // a hint is a bigger sparkle on each of the two charms, and a faint band of light slides over them
   if(hOn&&!popping){const d=(he-0.5)*0.9,L=2*Math.sqrt(Math.max(0.01,0.17-d*d)),k=Math.sin(Math.PI*he);
    const cid=Math.floor(t*0.45);if(he>0.35&&s.hsc!==cid&&sparks.length<70){s.hsc=cid;sparks.push({x:x+0.2,y:Y+0.22,z:z+0.55,life:0.85,max:0.85,r:Math.random()*3,big:2})}}
@@ -262,17 +284,16 @@ function sync(t,dt){rollBelts(dt);for(const k in inst)if(k!='shard'&&k!='spark')
   if(o.s==8&&!popping){_c.setHSL((t*0.3+s.ph)%1,1,0.55);add('halo',x,Y,FLOOR+0.17,0,0,t,1.0,1.0,1,_c);
    _c.setHSL((t*0.3+s.ph+0.5)%1,1,0.62);add('ring',x,Y,z+0.2,0.55*Math.sin(t*1.7+s.ph),0.55*Math.cos(t*1.3+s.ph),t*3,1.1,1.1,1,_c);
    if(Math.random()<dt*2.5&&sparks.length<70)sparks.push({x:x+(Math.random()-.5)*0.7,y:Y+(Math.random()-.5)*0.7,z:z+0.3,life:0.5,max:0.5,r:Math.random()*3})}
-  if(special&&!popping){const gc=TH.specialGlow[o.s]||0xffffff,p=1.1+0.5*Math.sin(t*4+s.ph);_c.set(gc).multiplyScalar(p);add('halo',x,Y,FLOOR+0.17,0,0,t*0.3,1,1,1,_c);
-   if(o.s==1||o.s==2){_c.setRGB(1,0.85,0.55).multiplyScalar(0.45+0.3*Math.sin(t*6+s.ph));const a=o.s==2?Math.PI/2:0;add('beam',x,Y,z+0.16,0,0,a,1.05,0.7,1,_c);add('beam',x,Y,z+0.14,0,0,a,1.1,2.2,0.4,_c.multiplyScalar(0.22))}
-   if(o.s==4){_c.setHex(0xff7a2a).multiplyScalar(0.8+0.4*Math.sin(t*5));add('ring',x,Y,z+0.18,0.35*Math.sin(t*2),0.35*Math.cos(t*2),t*2,1+0.05*Math.sin(t*6),1+0.05*Math.sin(t*6),1,_c)}}}
+  if(lvl)charge(s,o,x,Y,z,sx,t,lvl);
+  if(special&&!popping&&!lvl){const gc=TH.specialGlow[o.s]||0xffffff,p=1.1+0.5*Math.sin(t*4+s.ph);_c.set(gc).multiplyScalar(p);add('halo',x,Y,FLOOR+0.17,0,0,t*0.3,1,1,1,_c)}}
  // a charm that vanished before its pop finished still breaks apart
  for(const el of prevEls)if(!now.has(el)){const s=st.get(el),o=info.get(el);if(s&&o&&!s.gone&&el.classList.contains('popping')&&s.lx!=null){shatter(s,o);s.gone=true}}
  prevEls=now;
  // shards fly out toward the player, fall back onto the board, bounce and fade
  const sm=inst.shard;sm.count=0;
  for(let i=shards.length-1;i>=0;i--){const p=shards[i];p.life-=dt;if(p.life<=0){shards.splice(i,1);continue}
-  p.vz-=14*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.z<FLOOR+0.05){p.z=FLOOR+0.05;p.vz*=-0.35;p.vx*=0.6;p.vy*=0.6}
-  p.rx+=p.sx*dt;p.ry+=p.sy*dt;const k=Math.min(1,p.life/0.35)*p.size;_c.set(p.col);add('shard',p.x,p.y,p.z,p.rx,p.ry,0,k,k,k,_c)}
+  p.vz-=(p.g||14)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;if(p.z<FLOOR+0.05){p.z=FLOOR+0.05;p.vz*=-0.35;p.vx*=0.6;p.vy*=0.6}
+  p.rx+=p.sx*dt;p.ry+=p.sy*dt;const k=Math.min(1,p.life/0.35)*p.size;_c.set(p.col);add(p.m||'shard',p.x,p.y,p.z,p.rx,p.ry,0,k,k,k,_c)}
  // little stars of light that wink on the charms now and then
  const sp=inst.spark;sp.count=0;
  if(tl.spark&&Math.random()<dt*14&&sparks.length<tl.spark){const list=opts.tiles().filter(o=>o&&o.t>=0);const o=list[Math.floor(Math.random()*list.length)];const s=o&&st.get(o.el);
@@ -280,6 +301,26 @@ function sync(t,dt){rollBelts(dt);for(const k in inst)if(k!='shard'&&k!='spark')
  for(let i=sparks.length-1;i>=0;i--){const p=sparks[i];p.life-=dt;if(p.life<=0){sparks.splice(i,1);continue}const k=Math.sin(Math.PI*(1-p.life/p.max))*(p.big==2?0.66:p.big?0.34:0.32);add('spark',p.x,p.y,p.z,0,0,p.r+t,k,k,k)}
  for(const k in inst){const m=inst[k];m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;if(m.geometry.attributes.aSweep)m.geometry.attributes.aSweep.needsUpdate=true}}
 
+/* an upgraded charm is alive with lightning. Level 1 (it clears a line): bolts jump about its surface, and an arrow at each
+   side shows that it blows both ways. Level 2 (it blasts a square): more of them, and a burning ring right round it */
+const _rq=new T.Quaternion(),_ax=new T.Vector3();
+const BOLT={1:[0x58b8ff,0xffffff],2:[0xff8a1e,0xfff0c0,0xff4a08]};
+function charge(s,o,x,y,z,k,t,lvl){const n=lvl==2?4:3,zc=z+0.2;if(!s.bolts)s.bolts=[];
+ const C=(TH.charge||BOLT)[lvl];
+ for(let i=0;i<n;i++){let b=s.bolts[i];
+  // each bolt lives a moment, then strikes again somewhere else on the charm
+  if(!b||t>b.end||t<b.at-1){const born=t+(b?Math.random()*0.07:Math.random()*0.25);b=s.bolts[i]={at:born,end:born+0.13+Math.random()*0.2,v:(Math.random()*4)|0,ax:Math.random()*6.283,ay:Math.random()*6.283,az:Math.random()*6.283,sp:(Math.random()-.5)*5}}
+  if(t<b.at)continue;const u=(t-b.at)/(b.end-b.at),f=(u<.15?u/.15:1-Math.pow((u-.15)/.85,2))*(0.75+0.25*Math.random()),ry=b.ay+b.sp*(t-b.at);
+  _c.setHex(C[0]).multiplyScalar(0.95*f);add('boltS'+b.v,x,y,zc,b.ax,ry,b.az,k,k,k,_c);_c.setHex(C[1]).multiplyScalar(1.5*f);add('bolt'+b.v,x,y,zc,b.ax,ry,b.az,k,k,k,_c)}
+ if(lvl==1){const a=o.s==2?Math.PI/2:0,p=(t*0.9+s.ph)%1,f=Math.sin(Math.PI*p);for(const d of[0,Math.PI]){const q=a+d,r=0.33+0.1*p;_c.setHex(C[0]).lerp(_w.setHex(C[1]),.5).multiplyScalar(1.2*f);add('arrow',x+Math.cos(q)*r,y+Math.sin(q)*r,zc+0.2,0,0,q,1,1,1,_c)}}
+ else{// it leans like a planet's ring, the lean going slowly round, so that it shows as a ring and never as a circle underneath
+  const g=t*0.8+s.ph,rx=-0.92+0.14*Math.sin(g),ry=0.42*Math.cos(g),w=0.8+0.2*Math.sin(t*7+s.ph),zr=zc+0.1;
+  _c.setHex(C[0]).lerp(_w.setHex(C[1]),.22).multiplyScalar(w);add('orbit',x,y,zr,rx,ry,0,1,1,1,_c);_c.setHex(C[2]||C[0]).multiplyScalar(0.42*w);add('orbitG',x,y,zr,rx,ry,0,1,1,1,_c);
+  // and a spark that races round it
+  _rq.setFromEuler(_e.set(rx,ry,0));for(const h of[0,Math.PI]){const a=t*4.2+s.ph+h;_ax.set(Math.cos(a)*.47,Math.sin(a)*.47,0).applyQuaternion(_rq);_c.setRGB(1,.9,.65);add('flare',x+_ax.x,y+_ax.y,zr+_ax.z,0,0,t*3,.24,.24,.24,_c)}}}
+const _w=new T.Color();
+function unwrap(s){if(!inst.strip||s.lx==null)return;const n=TIERS[tier].spark>10?9:6;for(let i=0;i<n;i++){const a=i/n*6.283+Math.random()*.5,v=1.3+Math.random()*1.5;
+  shards.push({m:'strip',x:s.lx+Math.cos(a)*.16,y:s.ly+Math.sin(a)*.2,z:s.lz+.36,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:2.6+Math.random()*2.6,g:6,rx:Math.random()*6,ry:Math.random()*6,sx:(Math.random()-.5)*9,sy:(Math.random()-.5)*9,life:1+Math.random()*.5,size:.8+Math.random()*.5,col:0xffffff})}}
 function shatter(s,o){if(s.lx==null)return;const big=o.s>0&&o.s<5,n=Math.round(TIERS[tier].shards*(big?1.8:1)),col=colOf(o);
  for(let i=0;i<n;i++){const a=Math.random()*6.283,v=1.5+Math.random()*2.6;
   shards.push({x:s.lx+Math.cos(a)*0.12,y:s.ly+Math.sin(a)*0.12,z:s.lz+0.25,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vz:3+Math.random()*4,
@@ -303,7 +344,7 @@ let _shade=null;function shadeTex(){if(_shade)return _shade;const n=128,c=docume
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=Math.abs(i/(n-1)*2-1),b=Math.abs(j/(n-1)*2-1),r=Math.pow(a*a*a*a+b*b*b*b,.25),k=Math.max(0,Math.min(1,(.97-r)/.3));d.data[(j*n+i)*4+3]=255*k*k*(3-2*k)}
  x.putImageData(d,0,0);_shade=new T.CanvasTexture(c);return _shade}
 function kick(){if(!raf&&B3.on)raf=requestAnimationFrame(frame)}
-function frame(now){raf=0;
+function frame(now){raf=0;if(!B3.on)return;
  // while the board is hidden (village open, tab in the background) do nothing but look again a few times a second
  if(document.hidden||!opts.active()||!W){lastT=0;if(!document.hidden)setTimeout(kick,250);if(!W)layout();return}
  const dt=lastT?Math.min(0.05,(now-lastT)/1000):0.016;

@@ -40,6 +40,8 @@ const flame=(age,k)=>pic('f'+age+k,96,96,(x,w,h)=>{const im=x.createImageData(w,
 const papers={};
 function shades(c){if(papers[c])return papers[c];const k=rgb(c),o=[];for(let i=0;i<10;i++){const f=i/9;o.push(css(f<.75?mix(k.map(v=>v*.34),k,f/.75):mix(k,W3,(f-.75)*2.2)))}return papers[c]=o}
 FX.pics={glow,spark4,tail};
+// the browser threw the painted pictures away together with the 3D: paint them again as they are needed
+FX.fresh=()=>{for(const k in pics)delete pics[k]};
 
 /* ---------- things done step by step: fn(0..1) every step, then end() ---------- */
 FX.run=function(T,fn,end,wait=0){jobs.push({t:-wait,T,fn,end});opt.kick()};
@@ -121,17 +123,21 @@ function stepRib(r){const t=++r.t,N=r.n,seg=r.seg*Math.min(1,.12+t/22);let low=1
  for(let j=2;j<N;j++){const dx=r.x[j]-r.x[j-2],dy=r.y[j]-r.y[j-2],d=Math.hypot(dx,dy)||.01,m=seg*1.75;if(d<m){const k=(d-m)/d*.22;r.x[j-2]+=dx*k;r.y[j-2]+=dy*k;r.x[j]-=dx*k;r.y[j]-=dy*k}}
  return t<r.L&&low<innerHeight+30}
 /* a curled ribbon: the strip winds round its own line like a loose spring, with its width lying along that line.
-   The turns facing us catch the light, the ones behind are in shadow and are drawn first. */
-const STEPS=9;
-function drawRib(c,r){const N=r.n,open=Math.min(1,r.t/30),am=r.am*open,hw=r.w*.5,lots=[];for(let i=0;i<10;i++)lots.push([]);
- let px=0,py=0,ux=0,uy=0,ph=r.ph+r.t*r.sp,go=false;const at=(a,i)=>a[i<0?0:i>=N?N-1:i];
- for(let j=0;j<N-1;j++){const x0=at(r.x,j-1),x1=r.x[j],x2=r.x[j+1],x3=at(r.x,j+2),y0=at(r.y,j-1),y1=r.y[j],y2=r.y[j+1],y3=at(r.y,j+2),d=Math.hypot(x2-x1,y2-y1);
-  for(let q=j?1:0;q<=STEPS;q++){const t=q/STEPS,t2=t*t,t3=t2*t,bx=.5*(2*x1+(x2-x0)*t+(2*x0-5*x1+4*x2-x3)*t2+(3*x1-x0-3*x2+x3)*t3),by=.5*(2*y1+(y2-y0)*t+(2*y0-5*y1+4*y2-y3)*t2+(3*y1-y0-3*y2+y3)*t3);
+   It is laid down as small flat pieces of paper, end to end: each one is a plain rectangle, leaned over by the transform,
+   exactly as the confetti is drawn. The turns behind are in shadow and are drawn first, the ones facing us catch the light.
+   (It used to be filled as outlines, hundreds of long ones a picture that lay over themselves. Chrome's graphics process stopped
+   on that on some Intel chips, and took every 3D picture of the game with it. So: no outlines here, only rectangles.) */
+const TURN=7;let bits=new Float32Array(256*7);
+function drawRib(c,r,D){const N=r.n,open=Math.min(1,r.t/30),am=r.am*open,w=r.w;let n=0,s=0,ph=r.ph+r.t*r.sp,px=0,py=0,go=false;const at=(a,i)=>a[i<0?0:i>=N?N-1:i];
+ for(let j=0;j<N-1;j++){const x0=at(r.x,j-1),x1=r.x[j],x2=r.x[j+1],x3=at(r.x,j+2),y0=at(r.y,j-1),y1=r.y[j],y2=r.y[j+1],y3=at(r.y,j+2),d=Math.hypot(x2-x1,y2-y1)||.01,step=r.cu/TURN;
+  for(;s<d;s+=step){const t=s/d,t2=t*t,t3=t2*t,bx=.5*(2*x1+(x2-x0)*t+(2*x0-5*x1+4*x2-x3)*t2+(3*x1-x0-3*x2+x3)*t3),by=.5*(2*y1+(y2-y0)*t+(2*y0-5*y1+4*y2-y3)*t2+(3*y1-y0-3*y2+y3)*t3);
    let tx=.5*((x2-x0)+2*(2*x0-5*x1+4*x2-x3)*t+3*(3*x1-x0-3*x2+x3)*t2),ty=.5*((y2-y0)+2*(2*y0-5*y1+4*y2-y3)*t+3*(3*y1-y0-3*y2+y3)*t2);const m=Math.hypot(tx,ty)||1;tx/=m;ty/=m;
-   ph+=d/STEPS/r.cu*TAU;const o=Math.sin(ph)*am,f=Math.cos(ph),x=bx-ty*o,y=by+tx*o,wx=tx*hw+ -ty*hw*.35*f,wy=ty*hw+tx*hw*.35*f;
-   if(go)lots[f>0?Math.min(9,4+Math.round(f*5.4)):Math.max(0,3+Math.round(f*3))].push(px-ux,py-uy,px+ux,py+uy,x+wx,y+wy,x-wx,y-wy);go=true;px=x;py=y;ux=wx;uy=wy}}
+   ph+=TAU/TURN;const o=Math.sin(ph)*am,f=Math.cos(ph-Math.PI/TURN),x=bx-ty*o,y=by+tx*o;
+   // from the last point to this one, a hair longer so that no gap shows between two pieces
+   if(go&&n<256){const q=n++*7,ex=(x-px)*.06,ey=(y-py)*.06;bits[q]=px-ex;bits[q+1]=py-ey;bits[q+2]=x-px+ex*2;bits[q+3]=y-py+ey*2;bits[q+4]=tx*w-ty*w*.35*f;bits[q+5]=ty*w+tx*w*.35*f;bits[q+6]=f}go=true;px=x;py=y}s-=d}
  c.globalAlpha=Math.min(1,(r.L-r.t)/30);
- for(let i=0;i<10;i++){const l=lots[i];if(!l.length)continue;c.fillStyle=r.c[i];c.beginPath();for(let k=0;k<l.length;k+=8){c.moveTo(l[k],l[k+1]);c.lineTo(l[k+2],l[k+3]);c.lineTo(l[k+4],l[k+5]);c.lineTo(l[k+6],l[k+7]);c.closePath()}c.fill()}}
+ for(const front of[false,true])for(let i=0;i<n;i++){const q=i*7,f=bits[q+6];if(f>0!==front)continue;
+  c.setTransform(bits[q+2]*D,bits[q+3]*D,bits[q+4]*D,bits[q+5]*D,bits[q]*D,bits[q+1]*D);c.fillStyle=r.c[front?Math.min(9,4+Math.round(f*5.4)):Math.max(0,3+Math.round(f*3))];c.fillRect(0,-.5,1,1)}}
 FX.confetti=function(x,y,w,n,dir=0,H=500){for(let i=0;i<n&&paper.length<230;i++){const a=dir?-Math.PI/2+dir*rr(0,1):Math.PI/2+rr(-.3,.3),v=dir?H*rr(.012,.052):rr(.5,2),L=rr(170,270);
   paper.push({x:x+rr(-.5,.5)*w,y:y+(dir?0:-rnd()*160),vx:Math.cos(a)*v,vy:Math.sin(a)*v,a:rnd()*TAU,va:rr(-.06,.06),b:rnd()*TAU,vb:rr(.09,.24)*(rnd()<.5?-1:1),w:rr(5,9),h:rr(4,7),o:rnd()<.25,c:shades(PARTY[i%6]),l:L,L})}opt.kick()};
 
@@ -158,7 +164,7 @@ FX.draw=function(c,D){c.lineCap=c.lineJoin='round';
  for(const p of puffs)if(!p.add){const f=p.l/p.L,r=p.r1+(p.r0-p.r1)*f*f;put(p.c,p.x,p.y,r*2,r*2,p.ro,p.a*Math.min(1,f*1.6)*Math.min(1,(1-f)*8))}
  for(const p of paper){const f=Math.cos(p.b),q=Math.abs(f),co=Math.cos(p.a)*D,s=Math.sin(p.a)*D;c.globalAlpha=Math.min(1,p.l/24);c.setTransform(co,s,-s*(q*.95+.05),co*(q*.95+.05),p.x*D,p.y*D);c.fillStyle=p.c[f>0?Math.min(9,3+Math.round(q*6.4)):Math.max(0,1+Math.round(q*3))];
   if(p.o){c.beginPath();c.arc(0,0,p.w*.5,0,TAU);c.fill()}else c.fillRect(-p.w/2,-p.h/2,p.w,p.h)}
- back();for(const r of ribs)drawRib(c,r);
+ for(const r of ribs)drawRib(c,r,D);back();
  c.globalCompositeOperation='lighter';
  for(const g of glows){const f=g.l/g.L;put(g.c,g.x,g.y,g.r*2,g.r*2,0,g.a*f)}
  for(const p of puffs)if(p.add){const f=p.l/p.L,r=p.r1+(p.r0-p.r1)*f*f;put(flame(f>.8?0:f>.55?1:f>.28?2:3,p.k),p.x,p.y,r*2,r*2,p.ro,p.a*Math.min(1,f*2.2))}
